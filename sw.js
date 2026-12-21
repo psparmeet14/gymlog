@@ -1,6 +1,6 @@
 /* Offline support: try the network first (so updates arrive), fall back to the cached copy. */
-const CACHE = 'gymlog-v1';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const CACHE = 'gymlog-v2';
+const SHELL = ['./', 'index.html', 'styles.css', 'data.js', 'snapshots.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
