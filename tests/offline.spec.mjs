@@ -52,6 +52,7 @@ test('a new version downloads in the background, shows "Update ready" until tapp
   await checkForUpdate(page);
   const notice = page.locator('#toast');
   await expect(notice).toContainText('Update ready');
+  expect((await notice.getByRole('button', { name: 'Reload' }).boundingBox()).height).toBeGreaterThanOrEqual(44);
   await page.clock.runFor(10 * 60_000);
   await expect(notice).toBeVisible();                                 // it stays until tapped
   expect(await cacheNames(page)).toEqual(expect.arrayContaining([first, 'gymlog-next']));   // downloaded, not yet in use
