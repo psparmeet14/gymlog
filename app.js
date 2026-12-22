@@ -1,8 +1,11 @@
 'use strict';
 /* Gymlog: local-first workout log. All data stays in this browser (localStorage); nothing is sent anywhere. */
 
-const KEY = 'gymlog.v1';
-const MUSCLES = ['Chest', 'Back', 'Shoulders', 'Quads', 'Hamstrings & glutes', 'Biceps', 'Triceps', 'Calves', 'Abs', 'Other'];
+const KEY = 'gymlog.v1';              // the data itself (the name is fixed; the data's version is inside it)
+const META_KEY = 'gymlog.meta';       // backup and snapshot bookkeeping; never part of a backup
+const RESCUE = 'gymlog.rescue.';      // + time: saved text the app couldn't use, kept untouched
+const RESCUE_KEEP = 3;
+const MUSCLES = GymlogData.MUSCLES;
 const VOLUME_ROWS = ['Chest', 'Back', 'Shoulders', 'Quads', 'Hamstrings & glutes', 'Biceps', 'Triceps'];
 const UNIT = { barbell: 'kg per side', kg: 'kg', plates: 'plates', bw: 'added kg', time: '' };
 const INC = { barbell: 2.5, kg: 2.5, plates: 1, bw: 2.5, time: 0 };
@@ -49,17 +52,165 @@ const clone = o => JSON.parse(JSON.stringify(o));
 function fresh() {
   const exercises = {};
   for (const [n, [muscle, type]] of Object.entries(DEFAULT_EX)) exercises[n] = { muscle, type };
-  return { v: 1, settings: { bar: 20, target: 4, protein: 130, key: [...DEFAULT_KEY] }, exercises, plan: clone(DEFAULT_PLAN), sessions: [], body: [], draft: null };
+  return { v: GymlogData.VERSION, settings: { bar: 20, target: 4, protein: 130, key: [...DEFAULT_KEY] }, exercises, plan: clone(DEFAULT_PLAN), sessions: [], body: [], draft: null };
 }
+
+/* Bookkeeping kept beside the data: last backup, last daily snapshot, last reminder. */
+function readMeta() { try { const m = JSON.parse(localStorage.getItem(META_KEY)); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } }
+function writeMeta(patch) { try { localStorage.setItem(META_KEY, JSON.stringify({ ...readMeta(), ...patch })); } catch (e) { /* not worth stopping for */ } }
+
+/* Saved text the app can't use is copied aside before anything could replace it. */
+function rescueKeys() {
+  const out = [];
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(RESCUE)) out.push(k); } } catch (e) { /* blocked */ }
+  return out.sort((a, b) => Number(b.slice(RESCUE.length)) - Number(a.slice(RESCUE.length)));        // newest first
+}
+const rescued = raw => rescueKeys().some(k => localStorage.getItem(k) === raw);
+function keepRescue(raw) {
+  try {
+    if (rescued(raw)) return;
+    localStorage.setItem(RESCUE + Date.now(), raw);
+    for (const k of rescueKeys().slice(RESCUE_KEEP)) localStorage.removeItem(k);
+  } catch (e) { /* storage full: the recovery screen still offers a download, and leaving it asks first */ }
+}
+
+/**
+ * Reads the saved data. It never writes the data key: anything it can't use completely goes to the recovery screen untouched.
+ * @returns {{ state: object, recovery?: { kind: 'damaged'|'partial'|'newer', raw: string, version?: number, repaired?: object, dropped?: object }, migratedFrom?: string }}
+ */
 function load() {
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1 && Array.isArray(s.sessions)) return s; } catch (e) { /* fall through */ }
-  return fresh();
+  let raw;
+  try { raw = localStorage.getItem(KEY); } catch (e) { return { state: fresh() }; }        // storage blocked: save() will say so
+  if (raw === null) return { state: fresh() };
+  const fail = (kind, extra) => { keepRescue(raw); return { state: fresh(), recovery: { kind, raw, ...extra } }; };
+  let obj;
+  try { obj = JSON.parse(raw); } catch (e) { return fail('damaged'); }
+  const v = GymlogData.versionOf(obj);
+  if (v === null) return fail('damaged');
+  if (v > GymlogData.VERSION) return fail('newer', { version: v });
+  let migratedFrom = null;
+  if (v < GymlogData.VERSION) { try { obj = GymlogData.migrate(obj); migratedFrom = raw; } catch (e) { return fail('damaged'); } }
+  const r = GymlogData.normalize(obj, fresh());
+  if (!r.ok) return fail('damaged');
+  if (GymlogData.droppedCount(r.dropped)) return fail('partial', { repaired: r.state, dropped: r.dropped });
+  return { state: r.state, migratedFrom };
 }
-let S = load();
+const boot = load();
+let S = boot.state;
 let _idx = null;
-const ui = { tab: 'today', range: '1Y', detail: null, shown: 30, open: null, flash: null };
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { alert('Could not save: storage is full or blocked.'); } }
+const ui = { tab: 'today', range: '1Y', detail: null, shown: 30, open: null, flash: null, flashBackup: false, recovery: boot.recovery || null, snaps: null };
+let holdSaves = false, snapsOk = null;      // snapsOk: null until known, then whether earlier versions can be kept
+
+function save() {
+  if (ui.recovery) return;                  // the recovery screen decides what happens to the saved data
+  if (holdSaves) return;                    // a copy is being taken first; saved right after
+  const next = JSON.stringify(S);
+  let prev = null;
+  try { prev = localStorage.getItem(KEY); } catch (e) { /* blocked: setItem reports it */ }
+  if (prev === next) return;
+  dailySnapshot(prev);
+  try { localStorage.setItem(KEY, next); } catch (e) { alert('Could not save: storage is full or blocked.'); }
+}
 function commit() { _idx = null; save(); }
+
+/* ---------- earlier versions ---------- */
+const countSessions = raw => { try { return JSON.parse(raw).sessions.length; } catch (e) { return 0; } };
+function keepSnapshot(kind, reason, raw) {
+  return Snapshots.add({ kind, reason, data: raw, sessions: countSessions(raw), at: Date.now() }).then(id => { refreshSnaps(); return id; });
+}
+/** On the first change of each day, keep the data as it was before it. Changes to the workout in progress alone don't count. */
+function dailySnapshot(prev) {
+  if (!prev || snapsOk === false) return;
+  const day = today();
+  if (readMeta().snapDay === day) return;
+  let p;
+  try { p = JSON.parse(prev); } catch (e) { return; }
+  if (JSON.stringify({ ...p, draft: null }) === JSON.stringify({ ...S, draft: null })) return;
+  writeMeta({ snapDay: day });
+  keepSnapshot('auto', 'Daily copy', prev);
+}
+/** Keeps the saved data before something replaces it. Resolves once the copy is stored, or couldn't be. */
+async function snapshotNow(reason) {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) { /* blocked */ }
+  if (raw === null) return null;
+  writeMeta({ snapDay: today() });
+  return keepSnapshot('event', reason, raw);
+}
+async function refreshSnaps() {
+  const list = await Snapshots.list();
+  if (list === null) snapsOk = false;
+  ui.snaps = list || [];
+  const el = $('#snaplist'), n = $('#snapcount');
+  if (el) el.innerHTML = snapsHtml();
+  if (n) n.textContent = ui.snaps.length ? `(${ui.snaps.length})` : '';
+}
+
+/** Replaces all data (restore), keeping a copy of what was there. Leaves the recovery screen if it was showing. */
+async function replaceAll(state, reason) {
+  if (ui.recovery) { if (!leaveRecovery()) return false; }
+  else await snapshotNow(reason);
+  S = state; ui.open = null; ui.detail = null; ui.flash = null; ui.flashBackup = false;
+  commit();
+  return true;
+}
+function leaveRecovery() {
+  if (!rescued(ui.recovery.raw) && !confirm('There was no room to keep a copy of the unreadable data on this device. To keep it, press Cancel and use Download first. Press OK to continue without it.')) return false;
+  ui.recovery = null;
+  return true;
+}
+
+/* ---------- backups ---------- */
+const NOT_GYMLOG = "This file isn't a Gymlog backup, so nothing was changed.";
+/** A parsed backup as clean current-version data, or why it can't be used. */
+function readBackup(obj) {
+  const kind = GymlogData.fileKind(obj);
+  if (kind === 'newer') return { ok: false, message: 'This backup was made by a newer version of Gymlog. Reload the app to update it, then try again.' };
+  if (kind !== 'backup') return { ok: false, message: NOT_GYMLOG };
+  let o = obj;
+  try { if (o.v < GymlogData.VERSION) o = GymlogData.migrate(o); } catch (e) { return { ok: false, message: NOT_GYMLOG }; }
+  const r = GymlogData.normalize(o, fresh());
+  return r.ok ? { ok: true, state: r.state, dropped: r.dropped } : { ok: false, message: NOT_GYMLOG };
+}
+const leftOut = dropped => { const n = GymlogData.droppedCount(dropped); return n ? ` ${GymlogData.describeDropped(dropped)} couldn't be read and ${n === 1 ? 'was' : 'were'} left out.` : ''; };
+function backupInfo() {
+  const m = readMeta(), n = S.sessions.length;
+  return { at: m.lastBackupAt || null, since: m.lastBackupAt ? Math.max(0, n - (m.sessionsAtBackup || 0)) : n };
+}
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+function backupLine() {
+  const b = backupInfo();
+  if (!b.at) return b.since ? `No backup yet · ${plural(b.since, 'session')} not backed up` : 'No backup yet';
+  const d = iso(new Date(b.at));
+  return `Last backup ${d === today() ? 'today' : fmtDate(d)} · ${b.since ? `${plural(b.since, 'session')} since` : 'nothing new since'}`;
+}
+/** After a workout: suggest a backup when the last one is at least a week old and there's something new. At most once a day. */
+function wantsBackupReminder() {
+  const b = backupInfo(), t = today();
+  if (!b.since || readMeta().reminderDay === t) return false;
+  const first = idx().sorted[0], since = b.at ? iso(new Date(b.at)) : first ? first.date : t;
+  return dayDiff(since, t) >= 7;
+}
+function download(name, text, type = 'application/json') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/* ---------- storage status ---------- */
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+let storageState = null, installEvt = null;
+async function checkStorage() {
+  let kept = false;
+  try { if (navigator.storage && navigator.storage.persisted) kept = (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch (e) { /* unsupported */ }
+  storageState = kept ? 'protected' : isIOS() && isStandalone() ? 'installed' : 'at-risk';
+  const el = $('#storage'); if (el) el.innerHTML = storageHtml();
+}
+function storageHtml() {
+  const text = { protected: 'Storage: protected', installed: 'Storage: installed app, not cleared for being unused', 'at-risk': 'Storage: the browser may clear it' }[storageState] || 'Storage: checking…';
+  return `<span class="small ${storageState === 'at-risk' ? 'warn' : 'ink2'}">${text}</span>${installEvt ? '<button class="link" data-act="install">Install app</button>' : ''}`;
+}
 
 function exInfo(name) {
   const e = S.exercises[name] || { muscle: 'Other', type: 'kg' };
@@ -259,14 +410,14 @@ function exOptions(sel) {
   return MUSCLES.filter(m => by[m]).map(m => `<optgroup label="${esc(m)}">${by[m].sort().map(n => `<option${n === sel ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('');
 }
 function stepper(f, v, ph) {
-  return `<div class="stp"><button data-act="step" data-f="${f}" data-d="-1" aria-label="Less">−</button><input data-inp="${f}" inputmode="decimal" value="${v == null ? '' : v}" placeholder="${ph}" aria-label="${ph}"><button data-act="step" data-f="${f}" data-d="1" aria-label="More">+</button></div>`;
+  return `<div class="stp"><button data-act="step" data-f="${f}" data-d="-1" aria-label="Less">−</button><input data-inp="${f}" inputmode="decimal" value="${v == null ? '' : esc(v)}" placeholder="${ph}" aria-label="${ph}"><button data-act="step" data-f="${f}" data-d="1" aria-label="More">+</button></div>`;
 }
 function itemHtml(it, i) {
   const info = exInfo(it.ex), h = idx().byEx[it.ex] || [], last = h[h.length - 1], t = info.type === 'time';
   return `<section class="card ex" data-i="${i}">
     <div class="exh"><h2>${esc(it.ex)}</h2><button class="icon" data-act="exmenu" aria-label="Change exercise">⋯</button></div>
     <p class="hint">${last ? `Last ${fmtDate(last.date)}: ${esc(fmtSets(info, last.sets))}` : 'Not logged before'}${UNIT[info.type] ? ` · ${UNIT[info.type]}` : ''}</p>
-    <p class="goal">${esc(it.note || '')} ${it.min}–${it.max} ${t ? 'seconds' : 'reps'}.</p>
+    <p class="goal">${esc(it.note || '')} ${esc(it.min)}–${esc(it.max)} ${t ? 'seconds' : 'reps'}.</p>
     ${it.sets.map((s, j) => `<div class="set${s.done ? ' done' : ''}" data-s="${j}"><span class="n">${j + 1}</span>${t ? '' : stepper('w', s.w, 'kg') + '<span class="x">×</span>'}${stepper('r', s.r, t ? 'sec' : 'reps')}<button class="check" data-act="done" aria-label="Set ${j + 1} done" aria-pressed="${s.done}">✓</button></div>`).join('')}
     <div class="between"><button class="link" data-act="addset">+ Add set</button>${it.sets.length > 1 ? '<button class="link muted" data-act="rmset">Remove last set</button>' : ''}</div>
   </section>`;
@@ -274,11 +425,11 @@ function itemHtml(it, i) {
 function renderToday() {
   const d = getDraft(), last = lastDate(), gap = last ? dayDiff(last, today()) : null;
   let h = `<h1>${d && d.editId ? 'Edit session' : 'Today'}</h1><p class="sub">${last ? `Last session ${fmtDate(last)}${gap === 0 ? ', today' : gap === 1 ? ', yesterday' : `, ${gap} days ago`}` : 'No sessions yet'}</p>`;
-  if (ui.flash) h += `<section class="card flash"><b>Saved.</b> ${esc(ui.flash)}</section>`;
+  if (ui.flash) h += `<section class="card flash"><b>Saved.</b> ${esc(ui.flash)}${ui.flashBackup ? `<div class="remind"><span class="small ink2">${esc(backupLine())}.</span><button class="btn" data-act="export">Back up now</button></div>` : ''}</section>`;
   if (!d) { view.innerHTML = h + '<p class="empty">Add a workout in Plan to get started.</p>'; return; }
   const names = S.plan.map(p => p.name);
   if (!names.includes(d.name)) names.unshift(d.name);
-  h += `<div class="row"><select data-chg="workout" aria-label="Workout">${names.map(n => `<option${n === d.name ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select><input type="date" data-chg="date" value="${d.date}" max="${today()}" aria-label="Date"></div>`;
+  h += `<div class="row"><select data-chg="workout" aria-label="Workout">${names.map(n => `<option${n === d.name ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select><input type="date" data-chg="date" value="${esc(d.date)}" max="${today()}" aria-label="Date"></div>`;
   h += d.items.map(itemHtml).join('');
   h += `<button class="ghost" data-act="addex">+ Add exercise</button>
     <div class="finish"><button class="primary" data-act="finish">Finish · <span id="cnt">${doneCount(d)}</span> sets</button><button class="link danger" data-act="discard">${d.editId ? 'Cancel edit' : 'Discard'}</button></div>`;
@@ -325,10 +476,10 @@ function renderProgress() {
     <p class="small muted" style="margin-top:6px">Line marks ${SET_TARGET} sets, the weekly target per muscle. Avg is the last 4 weeks.</p></section>
 
   <section class="card"><h3>Body</h3>
-    <div class="stats"><div><b>${b.weight != null ? b.weight : '–'}</b><span>kg ${dl(b.dW)}</span></div><div><b>${b.waist != null ? b.waist : '–'}</b><span>cm waist ${dl(b.dWaist)}</span></div><div><b>${b.protein}/7</b><span>protein days</span></div></div>
+    <div class="stats"><div><b>${b.weight != null ? esc(b.weight) : '–'}</b><span>kg ${dl(b.dW)}</span></div><div><b>${b.waist != null ? esc(b.waist) : '–'}</b><span>cm waist ${dl(b.dWaist)}</span></div><div><b>${b.protein}/7</b><span>protein days</span></div></div>
     ${b.weights.length > 1 ? lineChart(b.weights.map(x => ({ date: x.date, v: x.weight })), { w: W, h: 44, from: b.weights[0].date, to: t, label: 'Bodyweight trend' }) : ''}
-    <div class="row" style="margin-top:8px"><label class="f">Weight (kg)<input id="bw" inputmode="decimal" type="text" value="${te.weight != null ? te.weight : ''}"></label><label class="f">Waist (cm)<input id="bwaist" inputmode="decimal" type="text" value="${te.waist != null ? te.waist : ''}"></label></div>
-    <label class="toggle"><input type="checkbox" id="bprot"${te.protein ? ' checked' : ''}> Hit ${S.settings.protein} g protein today</label>
+    <div class="row" style="margin-top:8px"><label class="f">Weight (kg)<input id="bw" inputmode="decimal" type="text" value="${te.weight != null ? esc(te.weight) : ''}"></label><label class="f">Waist (cm)<input id="bwaist" inputmode="decimal" type="text" value="${te.waist != null ? esc(te.waist) : ''}"></label></div>
+    <label class="toggle"><input type="checkbox" id="bprot"${te.protein ? ' checked' : ''}> Hit ${esc(S.settings.protein)} g protein today</label>
     <button class="btn" data-act="savebody" style="width:100%">Save today</button></section>`;
   view.innerHTML = h;
 }
@@ -358,22 +509,70 @@ function renderPlan() {
   S.plan.forEach((p, pi) => {
     h += `<section class="card" data-p="${pi}"><div class="between"><h2>${esc(p.name)}</h2><button class="link danger" data-act="rmworkout">Remove</button></div>
       <div class="pl"><span></span><span class="hd">sets</span><span class="hd">from</span><span class="hd">to</span><span></span></div>
-      ${p.items.map((it, k) => `<div class="pl" data-k="${k}"><span>${esc(it.ex)}</span>${['sets', 'min', 'max'].map(f => `<input type="text" inputmode="numeric" data-chg="plan" data-f="${f}" value="${it[f]}" aria-label="${f}">`).join('')}<button class="icon" data-act="rmitem" aria-label="Remove">×</button></div>`).join('')}
+      ${p.items.map((it, k) => `<div class="pl" data-k="${k}"><span>${esc(it.ex)}</span>${['sets', 'min', 'max'].map(f => `<input type="text" inputmode="numeric" data-chg="plan" data-f="${f}" value="${esc(it[f])}" aria-label="${f}">`).join('')}<button class="icon" data-act="rmitem" aria-label="Remove">×</button></div>`).join('')}
       <button class="link" data-act="additem">+ Add exercise</button></section>`;
   });
   h += `<button class="ghost" data-act="addworkout">+ Add workout</button>
   <section class="card"><h3>Settings</h3><div class="row">
-    <label class="f">Bar (kg)<input type="text" inputmode="decimal" data-chg="setting" data-f="bar" value="${S.settings.bar}"></label>
-    <label class="f">Sessions / week<input type="text" inputmode="numeric" data-chg="setting" data-f="target" value="${S.settings.target}"></label>
-    <label class="f">Protein (g)<input type="text" inputmode="numeric" data-chg="setting" data-f="protein" value="${S.settings.protein}"></label></div></section>
-  <section class="card"><h3>Backup</h3><p class="small ink2" style="margin-bottom:10px">Everything is stored on this phone only. Export a backup now and then; import brings in a backup or your converted old logs (history.json).</p>
+    <label class="f">Bar (kg)<input type="text" inputmode="decimal" data-chg="setting" data-f="bar" value="${esc(S.settings.bar)}"></label>
+    <label class="f">Sessions / week<input type="text" inputmode="numeric" data-chg="setting" data-f="target" value="${esc(S.settings.target)}"></label>
+    <label class="f">Protein (g)<input type="text" inputmode="numeric" data-chg="setting" data-f="protein" value="${esc(S.settings.protein)}"></label></div></section>
+  <section class="card" id="backup"><h3>Backup</h3><p class="small ink2" style="margin-bottom:10px">Everything is stored on this phone only. Export a backup now and then; import brings in a backup or your converted old logs (history.json).</p>
+    <p class="status" id="backupline">${esc(backupLine())}</p>
+    <p class="status" id="storage">${storageHtml()}</p>
+    ${isIOS() && !isStandalone() ? iosHint() : ''}
     <div class="row"><button class="btn" data-act="export">Export</button><button class="btn" data-act="import">Import</button></div>
+    ${snapsBox()}
+    ${rescueHtml()}
     <button class="link danger" data-act="reset" style="margin-top:8px">Erase all data</button></section>`;
   view.innerHTML = h;
 }
 
+const capitalize = t => t.charAt(0).toUpperCase() + t.slice(1);
+const fmtStamp = ms => { const d = new Date(ms); return `${fmtDate(iso(d))}, ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function iosHint() {
+  return `<div class="hint-box"><p class="small">On iPhone and iPad, Safari deletes a site's data after 7 days of using Safari without visiting it. To keep your log, add Gymlog to your Home Screen: tap Share, then Add to Home Screen.</p>
+    <p class="small ink2">The Home Screen app starts empty, so export a backup here first and import it there.</p></div>`;
+}
+function snapsBox() {
+  return `<details class="snaps"><summary>Earlier versions <span class="muted" id="snapcount">${ui.snaps && ui.snaps.length ? `(${ui.snaps.length})` : ''}</span></summary><div id="snaplist">${snapsHtml()}</div></details>`;
+}
+function snapsHtml() {
+  if (snapsOk === false) return '<p class="small muted">Earlier versions can\'t be kept in this browser, so export a backup regularly.</p>';
+  if (!ui.snaps) return '<p class="small muted">Loading…</p>';
+  if (!ui.snaps.length) return '<p class="small muted">A copy is kept each day you make changes, and before every restore, import or erase.</p>';
+  return ui.snaps.map(s => `<div class="snap"><div><b>${fmtStamp(s.at)}</b><div class="small muted">${esc(s.reason)} · ${plural(s.sessions, 'session')}</div></div><button class="btn" data-act="snaprestore" data-id="${s.id}">Restore</button></div>`).join('');
+}
+function rescueHtml() {
+  const keys = rescueKeys();
+  if (!keys.length) return '';
+  return `<div class="rescue"><p class="small ink2">Data that couldn't be read, kept untouched:</p>${keys.map(k => `<div class="snap"><span class="small">${fmtStamp(Number(k.slice(RESCUE.length)))}</span><span><button class="link" data-act="rescuedl" data-k="${esc(k)}">Download</button><button class="link danger" data-act="rescuerm" data-k="${esc(k)}">Delete</button></span></div>`).join('')}</div>`;
+}
+function renderRecovery() {
+  const r = ui.recovery;
+  if (r.kind === 'newer') {
+    view.innerHTML = `<section id="recovery"><h1>Saved by a newer version of Gymlog</h1>
+      <p class="sub">Your data is safe and hasn't been changed.</p>
+      <section class="card"><p>It was saved by version ${esc(r.version)} of the app, and this copy only understands version ${GymlogData.VERSION}. Reload to get the newer app.</p></section>
+      <button class="primary" data-act="rcreload">Reload</button>
+      <button class="btn wide" data-act="rcdownload">Download the saved data</button></section>`;
+    return;
+  }
+  const partial = r.kind === 'partial';
+  view.innerHTML = `<section id="recovery"><h1>${partial ? 'Some of your saved data can\'t be read' : 'Your saved data can\'t be read'}</h1>
+    <p class="sub">Nothing has been changed, and a copy is kept on this device.</p>
+    <section class="card"><p>${partial ? `${esc(capitalize(GymlogData.describeDropped(r.dropped)))} can't be read. Everything else is fine.` : 'The saved data is damaged or isn\'t Gymlog data.'} Choose what to do.</p></section>
+    ${partial ? `<button class="primary" data-act="rckeep">Continue with what can be read</button><p class="small muted center">${plural(r.repaired.sessions.length, 'session')}. The unreadable part stays in the kept copy.</p>` : ''}
+    <button class="btn wide" data-act="rcdownload">Download the saved data</button>
+    <button class="btn wide" data-act="import">Restore a backup file</button>
+    <section class="card"><h3>Earlier versions</h3><div id="snaplist">${snapsHtml()}</div></section>
+    <button class="link danger" data-act="rcfresh">Start fresh</button></section>`;
+}
+
 const VIEWS = { today: renderToday, progress: renderProgress, history: renderHistory, plan: renderPlan };
 function render() {
+  document.body.classList.toggle('recovering', !!ui.recovery);
+  if (ui.recovery) { renderRecovery(); return; }
   VIEWS[ui.tab]();
   for (const b of document.querySelectorAll('#tabs button')) b.toggleAttribute('aria-current', false), b.dataset.tab === ui.tab && b.setAttribute('aria-current', 'page');
 }
@@ -456,6 +655,8 @@ const ACT = {
     S.draft = null; commit();
     const n = entries.reduce((a, e) => a + e.sets.length, 0);
     ui.flash = `${n} sets on ${fmtDate(sess.date)}.` + (prs.length ? ` Best ever: ${prs.join('; ')}.` : '') + (S.plan.length ? ` Next up: ${S.plan[nextPlan()].name}.` : '');
+    ui.flashBackup = wantsBackupReminder();
+    if (ui.flashBackup) writeMeta({ reminderDay: today() });
     render(); window.scrollTo(0, 0);
   },
   discard() { if (!doneCount(S.draft) || confirm('Discard this workout?')) { S.draft = null; save(); render(); } },
@@ -468,7 +669,15 @@ const ACT = {
   },
   open(b) { ui.open = ui.open === b.dataset.id ? null : b.dataset.id; render(); },
   more() { ui.shown += 60; render(); },
-  del(b) { if (confirm('Delete this session?')) { S.sessions = S.sessions.filter(s => s.id !== b.dataset.id); commit(); render(); } },
+  del(b) {
+    const i = S.sessions.findIndex(s => s.id === b.dataset.id); if (i < 0) return;
+    const [gone] = S.sessions.splice(i, 1);
+    ui.open = null; commit(); render();
+    toast(`Deleted ${fmtDate(gone.date)} · ${gone.name}`, 'Undo', () => {
+      if (S.sessions.some(s => s.id === gone.id)) return;
+      S.sessions.splice(Math.min(i, S.sessions.length), 0, gone); commit(); render();
+    });
+  },
   edit(b) {
     if (S.draft && doneCount(S.draft) && !confirm('This replaces the workout you have in progress. Continue?')) return;
     const s = S.sessions.find(x => x.id === b.dataset.id);
@@ -480,29 +689,93 @@ const ACT = {
   addworkout() { const n = prompt('Workout name'); if (n && n.trim()) { S.plan.push({ name: n.trim(), items: [] }); save(); render(); } },
   rmworkout(b) { const pi = +b.closest('[data-p]').dataset.p; if (confirm(`Remove ${S.plan[pi].name} from the plan?`)) { S.plan.splice(pi, 1); S.draft = S.draft && doneCount(S.draft) ? S.draft : null; save(); render(); } },
   async export() {
-    const name = `gymlog-backup-${today()}.json`, blob = new Blob([JSON.stringify(S)], { type: 'application/json' });
+    const name = `gymlog-backup-${today()}.json`, text = JSON.stringify({ app: 'gymlog', exportedAt: new Date().toISOString(), ...S });
+    let shared = false;
     try {
-      const file = new File([blob], name, { type: 'application/json' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+      const file = new File([text], name, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); shared = true; }
     } catch (e) { if (e && e.name === 'AbortError') return; }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    if (!shared) download(name, text);
+    writeMeta({ lastBackupAt: Date.now(), sessionsAtBackup: S.sessions.length });
+    ui.flashBackup = false; render();
   },
   import() { $('#file').click(); },
-  reset() { if (confirm('Erase every session, body entry and plan change on this device?') && confirm('This cannot be undone. Erase?')) { S = fresh(); commit(); render(); } },
+  async reset() {
+    if (!confirm('Erase every session, body entry and plan change on this device?')) return;
+    if (!confirm(snapsOk ? 'Erase now? You can bring it back from Earlier versions on this page.' : 'This cannot be undone. Erase?')) return;
+    await snapshotNow('Before erasing');
+    S = fresh(); ui.flash = null; ui.flashBackup = false; commit(); render();
+  },
+  async snaprestore(b) {
+    const snap = await Snapshots.get(+b.dataset.id);
+    if (!snap) { alert('That copy is no longer there.'); refreshSnaps(); return; }
+    let obj = null;
+    try { obj = JSON.parse(snap.data); } catch (e) { /* reported below */ }
+    const r = readBackup(obj);
+    if (!r.ok) { alert(r.message === NOT_GYMLOG ? 'That copy can\'t be read, so nothing was changed.' : r.message); return; }
+    if (!ui.recovery && !confirm(`Replace your data with the copy from ${fmtStamp(snap.at)} (${plural(r.state.sessions.length, 'session')})? Your current data is kept under Earlier versions first.`)) return;
+    if (await replaceAll(r.state, 'Before restoring an earlier version')) { render(); toast(`Restored the copy from ${fmtStamp(snap.at)}.` + leftOut(r.dropped)); }
+  },
+  rescuedl(b) {
+    const k = b.dataset.k, raw = localStorage.getItem(k); if (raw === null) return;
+    let json = true; try { JSON.parse(raw); } catch (e) { json = false; }
+    download(`gymlog-unreadable-${iso(new Date(Number(k.slice(RESCUE.length))))}.${json ? 'json' : 'txt'}`, raw, json ? 'application/json' : 'text/plain');
+  },
+  rescuerm(b) { if (confirm('Delete this copy of the unreadable data? It can\'t be brought back.')) { localStorage.removeItem(b.dataset.k); render(); } },
+  rcreload() {
+    const done = () => location.reload();
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(r => r && r.update()).then(done, done);
+    else done();
+  },
+  rcdownload() {
+    const r = ui.recovery; let json = true; try { JSON.parse(r.raw); } catch (e) { json = false; }
+    download(`gymlog-saved-data-${today()}.${json ? 'json' : 'txt'}`, r.raw, json ? 'application/json' : 'text/plain');
+  },
+  rckeep() { const st = ui.recovery.repaired; if (!leaveRecovery()) return; S = st; commit(); render(); },
+  rcfresh() {
+    if (!confirm('Start with an empty log? The unreadable data stays in the kept copy, which you can download later from Plan → Backup.')) return;
+    if (!confirm('Start fresh now?')) return;
+    if (!leaveRecovery()) return;
+    S = fresh(); commit(); render();
+  },
+  async install() {
+    const e = installEvt; if (!e) return;
+    installEvt = null; e.prompt();
+    try { await e.userChoice; } catch (err) { /* dismissed */ }
+    checkStorage();
+  },
+  toastact() { const a = toastAction; hideToast(); if (a) a(); },
 };
-function importData(obj) {
-  if (obj && obj.format === 'gymlog-history' && Array.isArray(obj.sessions)) {
-    const have = new Set(S.sessions.map(s => s.id)); let n = 0;
-    for (const s of obj.sessions) if (!have.has(s.id)) { S.sessions.push(s); n++; }
-    for (const [name, e] of Object.entries(obj.exercises || {})) if (!S.exercises[name]) S.exercises[name] = e;
+
+/* ---------- toast: a short message with an optional action, e.g. Undo ---------- */
+let toastTimer = null, toastAction = null;
+function toast(text, label, action, ms = 8000) {
+  const el = $('#toast');
+  el.innerHTML = `<span>${esc(text)}</span>${label ? `<button data-act="toastact">${esc(label)}</button>` : ''}`;
+  el.hidden = false; toastAction = action || null;
+  clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, label ? ms : 4000);
+}
+function hideToast() { $('#toast').hidden = true; toastAction = null; }
+/**
+ * Brings in a parsed file: a backup replaces everything (after keeping a copy), a history file adds the sessions it doesn't already have.
+ * Resolves to a message for the person, or null if they cancelled. Throws with a plain message for files it can't use.
+ */
+async function importData(obj) {
+  if (GymlogData.fileKind(obj) === 'history') {
+    const h = GymlogData.cleanHistory(obj.sessions, S.sessions.map(s => s.id)), ex = GymlogData.cleanExerciseMap(obj.exercises);
+    if (ui.recovery) { if (!leaveRecovery()) return null; } else await snapshotNow('Before importing');
+    S.sessions.push(...h.sessions);
+    for (const [name, e] of Object.entries(ex.exercises)) if (!S.exercises[name]) S.exercises[name] = e;
     S.draft = S.draft && doneCount(S.draft) ? S.draft : null;
-    commit(); return `Imported ${n} sessions.`;
+    commit();
+    return `Imported ${plural(h.sessions.length, 'session')}.` + leftOut({ ...h.dropped, ...ex.dropped });
   }
-  if (obj && obj.v === 1 && Array.isArray(obj.sessions) && Array.isArray(obj.plan)) {
-    if (S.sessions.length && !confirm(`Replace everything on this device with the backup (${obj.sessions.length} sessions)?`)) return null;
-    S = obj; commit(); return `Restored ${obj.sessions.length} sessions.`;
-  }
-  throw new Error('Not a Gymlog file');
+  const r = readBackup(obj);
+  if (!r.ok) throw new Error(r.message);
+  const n = r.state.sessions.length;
+  if (!ui.recovery && S.sessions.length && !confirm(`Replace everything on this device with the backup (${plural(n, 'session')})? Your current data is kept under Earlier versions first.`)) return null;
+  if (!(await replaceAll(r.state, 'Before restoring a backup'))) return null;
+  return `Restored ${plural(n, 'session')}.` + leftOut(r.dropped);
 }
 const CHG = {
   workout(el) {
@@ -543,11 +816,21 @@ document.addEventListener('pointermove', probe);
 document.addEventListener('pointerdown', probe);
 $('#file').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try { const msg = importData(JSON.parse(await f.text())); if (msg) { alert(msg); render(); } } catch (err) { alert('Could not import: ' + err.message); }
+  let obj;
+  try { obj = JSON.parse(await f.text()); } catch (err) { alert(NOT_GYMLOG); return; }
+  try { const msg = await importData(obj); if (msg) { render(); alert(msg); } } catch (err) { alert(err.message); }
 });
 window.addEventListener('resize', () => { if (ui.tab === 'progress') render(); });
 
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; const el = $('#storage'); if (el) el.innerHTML = storageHtml(); });
+window.addEventListener('appinstalled', () => { installEvt = null; checkStorage(); });
+
 window.gymlog = { importData, state: () => S, render };     // for debugging from the console
-if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+Snapshots.available().then(ok => { snapsOk = ok; return refreshSnaps(); });
+checkStorage();
+if (boot.migratedFrom) {                    // older data: keep a copy before saving it in the new shape
+  holdSaves = true;
+  keepSnapshot('event', 'Before update', boot.migratedFrom).finally(() => { writeMeta({ snapDay: today() }); holdSaves = false; save(); });
+}
 render();

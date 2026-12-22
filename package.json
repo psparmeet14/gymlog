@@ -1,0 +1,12 @@
+{
+  "name": "gymlog",
+  "private": true,
+  "description": "Local-first workout log. No runtime dependencies; these are only for tests.",
+  "scripts": {
+    "test": "playwright test",
+    "serve": "node tests/server.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}
