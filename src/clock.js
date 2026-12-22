@@ -1,3 +1,4 @@
+// @ts-check
 /* The only place the app reads the clock, so everything else can take today's date as an argument. */
 import { iso } from './core/dates.js';
 

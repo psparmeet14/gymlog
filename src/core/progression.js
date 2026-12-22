@@ -4,7 +4,7 @@ import { dayDiff } from './dates.js';
 import { num, clamp, roundTo } from './numbers.js';
 import { exInfo } from './strength.js';
 import { lastDate } from './analysis.js';
-/** @import { PlanItem, Workout, Session, Draft, DraftItem, Exercise } from './data.js' */
+/** @import { Workout, Session, Draft, DraftItem, Exercise } from './data.js' */
 /** @import { ExInfo, ExHistory } from './strength.js' */
 /** @import { Index } from './analysis.js' */
 /**

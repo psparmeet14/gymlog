@@ -1,3 +1,4 @@
+// @ts-check
 /* Saved data: load, save, earlier versions (snapshots), kept-aside unreadable data and backup bookkeeping.
    No screen code here: the UI subscribes with onChange() and asks the person anything that needs asking. */
 import * as GymlogData from './core/data.js';
@@ -6,6 +7,12 @@ import { iso, dayDiff } from './core/dates.js';
 import { indexSessions } from './core/analysis.js';
 import { Snapshots } from './snapshots.js';
 import { today, now } from './clock.js';
+/** @import { State, Dropped } from './core/data.js' */
+/**
+ * @typedef {{ kind: 'damaged'|'partial'|'newer', raw: string, version?: number, repaired?: State, dropped?: Dropped }} Recovery
+ *   Why the saved data couldn't be used, with the saved text itself.
+ * @typedef {{ id: number, kind: 'auto'|'event', reason: string, data: string, sessions: number, at: number }} Snapshot
+ */
 
 export const KEY = 'gymlog.v1';              // the data itself (the name is fixed; the data's version is inside it)
 export const META_KEY = 'gymlog.meta';       // backup and snapshot bookkeeping; never part of a backup
@@ -15,16 +22,21 @@ const RESCUE_KEEP = 3;
 /* ---------- state ---------- */
 /** The log. Replace it with setState(); change it in place and then call save() or commit(). */
 export let S = fresh();
-/** null, or why the saved data couldn't be used: { kind: 'damaged'|'partial'|'newer', raw, version?, repaired?, dropped? }. Nothing is saved while set. */
+/** Why the saved data couldn't be used, or null. Nothing is saved while it is set. @type {Recovery|null} */
 export let recovery = null;
-/** Earlier versions, newest first (null until loaded); whether they can be kept (null until known); whether the browser keeps the data (null until known). */
-export let snaps = null, snapsOk = null, persisted = null;
+/** Earlier versions, newest first (null until loaded). @type {Snapshot[]|null} */
+export let snaps = null;
+/** Whether earlier versions can be kept in this browser (null until known). @type {boolean|null} */
+export let snapsOk = null;
+/** Whether the browser has agreed to keep the data (null until known). @type {boolean|null} */
+export let persisted = null;
 let _idx = null, holdSaves = false;
 const listeners = new Set();
-/** Calls fn('snaps') or fn('storage') when those change, and fn('saveFailed') when saving fails. */
+/** Calls fn('snaps') or fn('storage') when those change, and fn('saveFailed') when saving fails. @param {(what: 'snaps'|'storage'|'saveFailed') => void} fn */
 export const onChange = fn => listeners.add(fn);
 const emit = what => { for (const fn of listeners) fn(what); };
 
+/** @param {State} state */
 export function setState(state) { S = state; _idx = null; }
 /** Sessions sorted, by exercise and by day; cached until the next commit(). */
 export function index() { return _idx || (_idx = indexSessions(S.sessions)); }
@@ -53,7 +65,7 @@ function keepRescue(raw) {
 
 /**
  * Reads the saved data. It never writes the data key: anything it can't use completely goes to the recovery screen untouched.
- * @returns {{ state: object, recovery?: { kind: 'damaged'|'partial'|'newer', raw: string, version?: number, repaired?: object, dropped?: object }, migratedFrom?: string }}
+ * @returns {{ state: State, recovery?: Recovery, migratedFrom?: string }}
  */
 export function load() {
   let raw;
@@ -115,7 +127,7 @@ function dailySnapshot(prev) {
   writeMeta({ snapDay: day });
   keepSnapshot('auto', 'Daily copy', prev);
 }
-/** Keeps the saved data before something replaces it. Resolves once the copy is stored, or couldn't be. */
+/** Keeps the saved data before something replaces it. Resolves once the copy is stored, or couldn't be. @param {string} reason */
 export async function snapshotNow(reason) {
   let raw = null;
   try { raw = localStorage.getItem(KEY); } catch (e) { /* blocked */ }
@@ -133,7 +145,11 @@ export const getSnapshot = id => Snapshots.get(id);
 
 /* ---------- backups ---------- */
 export const NOT_GYMLOG = "This file isn't a Gymlog backup, so nothing was changed.";
-/** A parsed backup as clean current-version data, or why it can't be used. */
+/**
+ * A parsed backup as clean current-version data, or why it can't be used.
+ * @param {any} obj
+ * @returns {{ ok: true, state: State, dropped: Dropped, message?: undefined } | { ok: false, message: string, state?: undefined, dropped?: undefined }}
+ */
 export function readBackup(obj) {
   const kind = GymlogData.fileKind(obj);
   if (kind === 'newer') return { ok: false, message: 'This backup was made by a newer version of Gymlog. Reload the app to update it, then try again.' };
@@ -143,12 +159,16 @@ export function readBackup(obj) {
   const r = GymlogData.normalize(o, fresh());
   return r.ok ? { ok: true, state: r.state, dropped: r.dropped } : { ok: false, message: NOT_GYMLOG };
 }
-/** Sessions and exercises from a history file that aren't in the log yet, cleaned. */
+/** Sessions and exercises from a history file that aren't in the log yet, cleaned. @param {any} obj */
 export function readHistory(obj) {
   const h = GymlogData.cleanHistory(obj.sessions, S.sessions.map(s => s.id)), ex = GymlogData.cleanExerciseMap(obj.exercises);
   return { sessions: h.sessions, exercises: ex.exercises, dropped: { ...h.dropped, ...ex.dropped } };
 }
-/** Adds what readHistory() found. A workout in progress with nothing ticked is dropped so it is rebuilt with the new history. */
+/**
+ * Adds what readHistory() found. A workout in progress with nothing ticked is dropped so it is rebuilt with the new history.
+ * @param {ReturnType<typeof readHistory>} h
+ * @param {(d: import('./core/data.js').Draft) => number} doneCount
+ */
 export function addHistory(h, doneCount) {
   S.sessions.push(...h.sessions);
   for (const [name, e] of Object.entries(h.exercises)) if (!S.exercises[name]) S.exercises[name] = e;

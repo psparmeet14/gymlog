@@ -5,7 +5,7 @@ import { num } from './numbers.js';
 import { exInfo, series } from './strength.js';
 import { SET_TARGET, VOLUME_ROWS } from './defaults.js';
 /** @import { State, Session, Exercise, BodyEntry } from './data.js' */
-/** @import { ExHistory, Point } from './strength.js' */
+/** @import { ExHistory } from './strength.js' */
 /**
  * @typedef {{ byEx: Record<string, ExHistory[]>, sorted: Session[], dates: string[] }} Index  Sessions by date, by exercise and by day.
  * @typedef {{ start: string, n: number }} Week  A week's Monday and its training days.
