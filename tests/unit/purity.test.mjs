@@ -15,10 +15,22 @@ test('every src/core module loads in Node', async () => {
 
 for (const f of files) {
   test(`src/core/${f} doesn't touch the page, storage or the clock`, () => {
-    const code = readFileSync(new URL(f, dir), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');     // comments may mention them
-    for (const word of ['document', 'window', 'navigator', 'localStorage', 'sessionStorage', 'indexedDB', 'Date.now', 'new Date()', 'performance', 'fetch(']) {
+    const code = readFileSync(new URL(f, dir), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''); // comments may mention them
+    for (const word of [
+      'document',
+      'window',
+      'navigator',
+      'localStorage',
+      'sessionStorage',
+      'indexedDB',
+      'Date.now',
+      'new Date()',
+      'performance',
+      'fetch(',
+    ]) {
       assert.ok(!code.includes(word), `${f} uses ${word}`);
     }
-    for (const [, from] of code.matchAll(/\bfrom\s+'([^']+)'/g)) assert.match(from, /^\.\/[a-z]+\.js$/, `${f} imports ${from}`);
+    for (const [, from] of code.matchAll(/\bfrom\s+'([^']+)'/g))
+      assert.match(from, /^\.\/[a-z]+\.js$/, `${f} imports ${from}`);
   });
 }

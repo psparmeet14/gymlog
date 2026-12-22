@@ -25,16 +25,52 @@ export function renderPlan() {
 }
 
 export const actions = {
-  additem(b) { const pi = +b.closest('[data-p]').dataset.p; pickExercise('Add to ' + S.plan[pi].name, '', name => S.plan[pi].items.push(P(name, 3, 8, 12))); },
-  rmitem(b) { S.plan[+b.closest('[data-p]').dataset.p].items.splice(+b.closest('[data-k]').dataset.k, 1); S.draft = S.draft && doneCount(S.draft) ? S.draft : null; save(); render(); },
-  addworkout() { const n = prompt('Workout name'); if (n && n.trim()) { S.plan.push({ name: n.trim(), items: [] }); save(); render(); } },
-  rmworkout(b) { const pi = +b.closest('[data-p]').dataset.p; if (confirm(`Remove ${S.plan[pi].name} from the plan?`)) { S.plan.splice(pi, 1); S.draft = S.draft && doneCount(S.draft) ? S.draft : null; save(); render(); } },
+  additem(b) {
+    const pi = +b.closest('[data-p]').dataset.p;
+    pickExercise('Add to ' + S.plan[pi].name, '', name => S.plan[pi].items.push(P(name, 3, 8, 12)));
+  },
+  rmitem(b) {
+    S.plan[+b.closest('[data-p]').dataset.p].items.splice(+b.closest('[data-k]').dataset.k, 1);
+    S.draft = S.draft && doneCount(S.draft) ? S.draft : null;
+    save();
+    render();
+  },
+  addworkout() {
+    const n = prompt('Workout name');
+    if (n && n.trim()) {
+      S.plan.push({ name: n.trim(), items: [] });
+      save();
+      render();
+    }
+  },
+  rmworkout(b) {
+    const pi = +b.closest('[data-p]').dataset.p;
+    if (confirm(`Remove ${S.plan[pi].name} from the plan?`)) {
+      S.plan.splice(pi, 1);
+      S.draft = S.draft && doneCount(S.draft) ? S.draft : null;
+      save();
+      render();
+    }
+  },
 };
 export const changes = {
   plan(el) {
-    const it = S.plan[+el.closest('[data-p]').dataset.p].items[+el.closest('[data-k]').dataset.k], v = parseInt(el.value, 10);
-    if (v > 0) { it[el.dataset.f] = v; if (it.min > it.max) it.max = it.min; if (S.draft && !doneCount(S.draft)) S.draft = null; save(); }
+    const it = S.plan[+el.closest('[data-p]').dataset.p].items[+el.closest('[data-k]').dataset.k],
+      v = parseInt(el.value, 10);
+    if (v > 0) {
+      it[el.dataset.f] = v;
+      if (it.min > it.max) it.max = it.min;
+      if (S.draft && !doneCount(S.draft)) S.draft = null;
+      save();
+    }
     render();
   },
-  setting(el) { const v = parseFloat(el.value); if (v > 0) { S.settings[el.dataset.f] = v; commit(); } render(); },
+  setting(el) {
+    const v = parseFloat(el.value);
+    if (v > 0) {
+      S.settings[el.dataset.f] = v;
+      commit();
+    }
+    render();
+  },
 };

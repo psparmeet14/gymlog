@@ -19,15 +19,17 @@ test('roundTo: nearest step; a step of 0 only rounds to 2 decimals', () => {
   for (const [x, inc, out] of [
     [72, 2.5, 72.5],
     [71, 2.5, 70],
-    [71.25, 2.5, 72.5],      // halves round up
+    [71.25, 2.5, 72.5], // halves round up
     [7.4, 1, 7],
-    [55.5, 1.25, 55],         // per-exercise step
+    [55.5, 1.25, 55], // per-exercise step
     [12.345, 0, 12.35],
-  ]) assert.equal(roundTo(x, inc), out, `${x} by ${inc}`);
+  ])
+    assert.equal(roundTo(x, inc), out, `${x} by ${inc}`);
 });
 
 test('clone: a deep copy', () => {
-  const a = { x: [1, { y: 2 }] }, b = clone(a);
+  const a = { x: [1, { y: 2 }] },
+    b = clone(a);
   assert.deepEqual(b, a);
   b.x[1].y = 3;
   assert.equal(a.x[1].y, 2);

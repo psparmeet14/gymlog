@@ -14,9 +14,9 @@ import { today, now } from './clock.js';
  * @typedef {{ id: number, kind: 'auto'|'event', reason: string, data: string, sessions: number, at: number }} Snapshot
  */
 
-export const KEY = 'gymlog.v1';              // the data itself (the name is fixed; the data's version is inside it)
-export const META_KEY = 'gymlog.meta';       // backup and snapshot bookkeeping; never part of a backup
-export const RESCUE = 'gymlog.rescue.';      // + time: saved text the app couldn't use, kept untouched
+export const KEY = 'gymlog.v1'; // the data itself (the name is fixed; the data's version is inside it)
+export const META_KEY = 'gymlog.meta'; // backup and snapshot bookkeeping; never part of a backup
+export const RESCUE = 'gymlog.rescue.'; // + time: saved text the app couldn't use, kept untouched
 const RESCUE_KEEP = 3;
 
 /* ---------- state ---------- */
@@ -30,27 +30,57 @@ export let snaps = null;
 export let snapsOk = null;
 /** Whether the browser has agreed to keep the data (null until known). @type {boolean|null} */
 export let persisted = null;
-let _idx = null, holdSaves = false;
+let _idx = null,
+  holdSaves = false;
 const listeners = new Set();
 /** Calls fn('snaps') or fn('storage') when those change, and fn('saveFailed') when saving fails. @param {(what: 'snaps'|'storage'|'saveFailed') => void} fn */
 export const onChange = fn => listeners.add(fn);
-const emit = what => { for (const fn of listeners) fn(what); };
+const emit = what => {
+  for (const fn of listeners) fn(what);
+};
 
 /** @param {State} state */
-export function setState(state) { S = state; _idx = null; }
+export function setState(state) {
+  S = state;
+  _idx = null;
+}
 /** Sessions sorted, by exercise and by day; cached until the next commit(). */
-export function index() { return _idx || (_idx = indexSessions(S.sessions)); }
-export function clearRecovery() { recovery = null; }
+export function index() {
+  return _idx || (_idx = indexSessions(S.sessions));
+}
+export function clearRecovery() {
+  recovery = null;
+}
 
 /* ---------- bookkeeping kept beside the data: last backup, last daily snapshot, last reminder ---------- */
-export function readMeta() { try { const m = JSON.parse(localStorage.getItem(META_KEY)); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } }
-export function writeMeta(patch) { try { localStorage.setItem(META_KEY, JSON.stringify({ ...readMeta(), ...patch })); } catch (e) { /* not worth stopping for */ } }
+export function readMeta() {
+  try {
+    const m = JSON.parse(localStorage.getItem(META_KEY));
+    return m && typeof m === 'object' ? m : {};
+  } catch (e) {
+    return {};
+  }
+}
+export function writeMeta(patch) {
+  try {
+    localStorage.setItem(META_KEY, JSON.stringify({ ...readMeta(), ...patch }));
+  } catch (e) {
+    /* not worth stopping for */
+  }
+}
 
 /* ---------- saved text the app can't use is copied aside before anything could replace it ---------- */
 export function rescueKeys() {
   const out = [];
-  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(RESCUE)) out.push(k); } } catch (e) { /* blocked */ }
-  return out.sort((a, b) => Number(b.slice(RESCUE.length)) - Number(a.slice(RESCUE.length)));        // newest first
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(RESCUE)) out.push(k);
+    }
+  } catch (e) {
+    /* blocked */
+  }
+  return out.sort((a, b) => Number(b.slice(RESCUE.length)) - Number(a.slice(RESCUE.length))); // newest first
 }
 export const rescued = raw => rescueKeys().some(k => localStorage.getItem(k) === raw);
 export const readRescue = k => localStorage.getItem(k);
@@ -60,7 +90,9 @@ function keepRescue(raw) {
     if (rescued(raw)) return;
     localStorage.setItem(RESCUE + now(), raw);
     for (const k of rescueKeys().slice(RESCUE_KEEP)) localStorage.removeItem(k);
-  } catch (e) { /* storage full: the recovery screen still offers a download, and leaving it asks first */ }
+  } catch (e) {
+    /* storage full: the recovery screen still offers a download, and leaving it asks first */
+  }
 }
 
 /**
@@ -69,16 +101,34 @@ function keepRescue(raw) {
  */
 export function load() {
   let raw;
-  try { raw = localStorage.getItem(KEY); } catch (e) { return { state: fresh() }; }        // storage blocked: save() will say so
+  try {
+    raw = localStorage.getItem(KEY);
+  } catch (e) {
+    return { state: fresh() };
+  } // storage blocked: save() will say so
   if (raw === null) return { state: fresh() };
-  const fail = (kind, extra) => { keepRescue(raw); return { state: fresh(), recovery: { kind, raw, ...extra } }; };
+  const fail = (kind, extra) => {
+    keepRescue(raw);
+    return { state: fresh(), recovery: { kind, raw, ...extra } };
+  };
   let obj;
-  try { obj = JSON.parse(raw); } catch (e) { return fail('damaged'); }
+  try {
+    obj = JSON.parse(raw);
+  } catch (e) {
+    return fail('damaged');
+  }
   const v = GymlogData.versionOf(obj);
   if (v === null) return fail('damaged');
   if (v > GymlogData.VERSION) return fail('newer', { version: v });
   let migratedFrom = null;
-  if (v < GymlogData.VERSION) { try { obj = GymlogData.migrate(obj); migratedFrom = raw; } catch (e) { return fail('damaged'); } }
+  if (v < GymlogData.VERSION) {
+    try {
+      obj = GymlogData.migrate(obj);
+      migratedFrom = raw;
+    } catch (e) {
+      return fail('damaged');
+    }
+  }
   const r = GymlogData.normalize(obj, fresh());
   if (!r.ok) return fail('damaged');
   if (GymlogData.droppedCount(r.dropped)) return fail('partial', { repaired: r.state, dropped: r.dropped });
@@ -90,31 +140,58 @@ export function start() {
   const boot = load();
   setState(boot.state);
   recovery = boot.recovery || null;
-  Snapshots.available().then(ok => { snapsOk = ok; return refreshSnaps(); });
+  Snapshots.available().then(ok => {
+    snapsOk = ok;
+    return refreshSnaps();
+  });
   checkStorage();
   if (boot.migratedFrom) {
     holdSaves = true;
-    keepSnapshot('event', 'Before update', boot.migratedFrom).finally(() => { writeMeta({ snapDay: today() }); holdSaves = false; save(); });
+    keepSnapshot('event', 'Before update', boot.migratedFrom).finally(() => {
+      writeMeta({ snapDay: today() });
+      holdSaves = false;
+      save();
+    });
   }
 }
 
 export function save() {
-  if (recovery) return;                     // the recovery screen decides what happens to the saved data
-  if (holdSaves) return;                    // a copy is being taken first; saved right after
+  if (recovery) return; // the recovery screen decides what happens to the saved data
+  if (holdSaves) return; // a copy is being taken first; saved right after
   const next = JSON.stringify(S);
   let prev = null;
-  try { prev = localStorage.getItem(KEY); } catch (e) { /* blocked: setItem reports it */ }
+  try {
+    prev = localStorage.getItem(KEY);
+  } catch (e) {
+    /* blocked: setItem reports it */
+  }
   if (prev === next) return;
   dailySnapshot(prev);
-  try { localStorage.setItem(KEY, next); } catch (e) { emit('saveFailed'); }
+  try {
+    localStorage.setItem(KEY, next);
+  } catch (e) {
+    emit('saveFailed');
+  }
 }
 /** Saves after a change to sessions or exercises (clears the cached index). */
-export function commit() { _idx = null; save(); }
+export function commit() {
+  _idx = null;
+  save();
+}
 
 /* ---------- earlier versions ---------- */
-const countSessions = raw => { try { return JSON.parse(raw).sessions.length; } catch (e) { return 0; } };
+const countSessions = raw => {
+  try {
+    return JSON.parse(raw).sessions.length;
+  } catch (e) {
+    return 0;
+  }
+};
 function keepSnapshot(kind, reason, raw) {
-  return Snapshots.add({ kind, reason, data: raw, sessions: countSessions(raw), at: now() }).then(id => { refreshSnaps(); return id; });
+  return Snapshots.add({ kind, reason, data: raw, sessions: countSessions(raw), at: now() }).then(id => {
+    refreshSnaps();
+    return id;
+  });
 }
 /** On the first change of each day, keep the data as it was before it. Changes to the workout in progress alone don't count. */
 function dailySnapshot(prev) {
@@ -122,7 +199,11 @@ function dailySnapshot(prev) {
   const day = today();
   if (readMeta().snapDay === day) return;
   let p;
-  try { p = JSON.parse(prev); } catch (e) { return; }
+  try {
+    p = JSON.parse(prev);
+  } catch (e) {
+    return;
+  }
   if (JSON.stringify({ ...p, draft: null }) === JSON.stringify({ ...S, draft: null })) return;
   writeMeta({ snapDay: day });
   keepSnapshot('auto', 'Daily copy', prev);
@@ -130,7 +211,11 @@ function dailySnapshot(prev) {
 /** Keeps the saved data before something replaces it. Resolves once the copy is stored, or couldn't be. @param {string} reason */
 export async function snapshotNow(reason) {
   let raw = null;
-  try { raw = localStorage.getItem(KEY); } catch (e) { /* blocked */ }
+  try {
+    raw = localStorage.getItem(KEY);
+  } catch (e) {
+    /* blocked */
+  }
   if (raw === null) return null;
   writeMeta({ snapDay: today() });
   return keepSnapshot('event', reason, raw);
@@ -152,16 +237,28 @@ export const NOT_GYMLOG = "This file isn't a Gymlog backup, so nothing was chang
  */
 export function readBackup(obj) {
   const kind = GymlogData.fileKind(obj);
-  if (kind === 'newer') return { ok: false, message: 'This backup was made by a newer version of Gymlog. Reload the app to update it, then try again.' };
+  if (kind === 'newer')
+    return {
+      ok: false,
+      message: 'This backup was made by a newer version of Gymlog. Reload the app to update it, then try again.',
+    };
   if (kind !== 'backup') return { ok: false, message: NOT_GYMLOG };
   let o = obj;
-  try { if (o.v < GymlogData.VERSION) o = GymlogData.migrate(o); } catch (e) { return { ok: false, message: NOT_GYMLOG }; }
+  try {
+    if (o.v < GymlogData.VERSION) o = GymlogData.migrate(o);
+  } catch (e) {
+    return { ok: false, message: NOT_GYMLOG };
+  }
   const r = GymlogData.normalize(o, fresh());
   return r.ok ? { ok: true, state: r.state, dropped: r.dropped } : { ok: false, message: NOT_GYMLOG };
 }
 /** Sessions and exercises from a history file that aren't in the log yet, cleaned. @param {any} obj */
 export function readHistory(obj) {
-  const h = GymlogData.cleanHistory(obj.sessions, S.sessions.map(s => s.id)), ex = GymlogData.cleanExerciseMap(obj.exercises);
+  const h = GymlogData.cleanHistory(
+      obj.sessions,
+      S.sessions.map(s => s.id),
+    ),
+    ex = GymlogData.cleanExerciseMap(obj.exercises);
   return { sessions: h.sessions, exercises: ex.exercises, dropped: { ...h.dropped, ...ex.dropped } };
 }
 /**
@@ -180,14 +277,17 @@ export const backupText = () => JSON.stringify({ app: 'gymlog', exportedAt: new 
 export const markBackedUp = () => writeMeta({ lastBackupAt: now(), sessionsAtBackup: S.sessions.length });
 /** When the last backup was ({ at: ms or null }) and how many sessions were added since. */
 export function backupInfo() {
-  const m = readMeta(), n = S.sessions.length;
+  const m = readMeta(),
+    n = S.sessions.length;
   return { at: m.lastBackupAt || null, since: m.lastBackupAt ? Math.max(0, n - (m.sessionsAtBackup || 0)) : n };
 }
 /** After a workout: suggest a backup when the last one is at least a week old and there's something new. At most once a day. */
 export function wantsBackupReminder() {
-  const b = backupInfo(), t = today();
+  const b = backupInfo(),
+    t = today();
   if (!b.since || readMeta().reminderDay === t) return false;
-  const first = index().sorted[0], since = b.at ? iso(new Date(b.at)) : first ? first.date : t;
+  const first = index().sorted[0],
+    since = b.at ? iso(new Date(b.at)) : first ? first.date : t;
   return dayDiff(since, t) >= 7;
 }
 export const markReminded = () => writeMeta({ reminderDay: today() });
@@ -196,7 +296,12 @@ export const markReminded = () => writeMeta({ reminderDay: today() });
 /** Asks the browser to keep the data even when space runs low. Sets `persisted` and reports 'storage'. */
 export async function checkStorage() {
   let kept = false;
-  try { if (navigator.storage && navigator.storage.persisted) kept = (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch (e) { /* unsupported */ }
+  try {
+    if (navigator.storage && navigator.storage.persisted)
+      kept = (await navigator.storage.persisted()) || (await navigator.storage.persist());
+  } catch (e) {
+    /* unsupported */
+  }
   persisted = kept;
   emit('storage');
 }

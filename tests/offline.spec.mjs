@@ -7,11 +7,13 @@ test.use({ serviceWorkers: 'allow' });
 const controlled = page => page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 const cacheNames = page => page.evaluate(() => caches.keys());
 /** From now on the server has a new version for this browser context: sw.js comes with another VERSION, like after a deploy (see tests/server.mjs). */
-const shipNewVersion = (context, v = 'next') => context.addCookies([{ name: 'test-sw-version', value: v, url: 'http://localhost:4173' }]);
+const shipNewVersion = (context, v = 'next') =>
+  context.addCookies([{ name: 'test-sw-version', value: v, url: 'http://localhost:4173' }]);
 const checkForUpdate = page => page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
 
 test('after one online load, the app opens and works with the network off', async ({ page, context }) => {
-  const errors = watchErrors(page), failed = [];
+  const errors = watchErrors(page),
+    failed = [];
   page.on('requestfailed', r => failed.push(r.url()));
   await seed(page);
   await controlled(page);
@@ -19,14 +21,19 @@ test('after one online load, the app opens and works with the network off', asyn
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator('h1')).toHaveText('Today');
-  for (const [name, title] of [['progress', 'Progress'], ['history', 'History'], ['plan', 'Plan'], ['today', 'Today']]) {
+  for (const [name, title] of [
+    ['progress', 'Progress'],
+    ['history', 'History'],
+    ['plan', 'Plan'],
+    ['today', 'Today'],
+  ]) {
     await tab(page, name);
     await expect(page.locator('h1')).toHaveText(title);
   }
   await tab(page, 'history');
   await expect(page.locator('.sess')).toHaveCount(6);
 
-  const other = await context.newPage();                             // a fresh start, not a reload
+  const other = await context.newPage(); // a fresh start, not a reload
   await other.goto('/');
   await expect(other.locator('h1')).toHaveText('Today');
   expect(failed).toEqual([]);
@@ -41,7 +48,10 @@ test('the first install shows no update notice', async ({ page }) => {
   expect((await cacheNames(page)).length).toBe(1);
 });
 
-test('a new version downloads in the background, shows "Update ready" until tapped, and Reload switches to it', async ({ page, context }) => {
+test('a new version downloads in the background, shows "Update ready" until tapped, and Reload switches to it', async ({
+  page,
+  context,
+}) => {
   await page.clock.install();
   await page.goto('/');
   await controlled(page);
@@ -54,8 +64,8 @@ test('a new version downloads in the background, shows "Update ready" until tapp
   await expect(notice).toContainText('Update ready');
   expect((await notice.getByRole('button', { name: 'Reload' }).boundingBox()).height).toBeGreaterThanOrEqual(44);
   await page.clock.runFor(10 * 60_000);
-  await expect(notice).toBeVisible();                                 // it stays until tapped
-  expect(await cacheNames(page)).toEqual(expect.arrayContaining([first, 'gymlog-next']));   // downloaded, not yet in use
+  await expect(notice).toBeVisible(); // it stays until tapped
+  expect(await cacheNames(page)).toEqual(expect.arrayContaining([first, 'gymlog-next'])); // downloaded, not yet in use
 
   await Promise.all([page.waitForEvent('load'), notice.getByRole('button', { name: 'Reload' }).click()]);
   await expect.poll(() => cacheNames(page)).toEqual(['gymlog-next']);
@@ -71,13 +81,16 @@ test('until Reload is tapped, the page keeps running the version it started with
   await shipNewVersion(context);
   await checkForUpdate(page);
   await expect(page.locator('#toast')).toContainText('Update ready');
-  await page.reload();                                                // the new version waits while this tab is open
+  await page.reload(); // the new version waits while this tab is open
   expect(await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => !!r.waiting))).toBe(true);
   expect(await cacheNames(page)).toContain(first);
   await expect(page.locator('#toast')).toContainText('Update ready');
 });
 
-test('Reload on the "saved by a newer version" screen switches to a newer app when there is one', async ({ page, context }) => {
+test('Reload on the "saved by a newer version" screen switches to a newer app when there is one', async ({
+  page,
+  context,
+}) => {
   await page.goto('/');
   await controlled(page);
   await page.evaluate(k => localStorage.setItem(k, JSON.stringify({ v: 99, sessions: [] })), KEY);
@@ -87,5 +100,5 @@ test('Reload on the "saved by a newer version" screen switches to a newer app wh
   await shipNewVersion(context);
   await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Reload' }).click()]);
   await expect.poll(() => cacheNames(page)).toEqual(['gymlog-next']);
-  expect(JSON.parse(await page.evaluate(k => localStorage.getItem(k), KEY))).toEqual({ v: 99, sessions: [] });   // untouched
+  expect(JSON.parse(await page.evaluate(k => localStorage.getItem(k), KEY))).toEqual({ v: 99, sessions: [] }); // untouched
 });

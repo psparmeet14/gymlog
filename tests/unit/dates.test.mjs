@@ -13,7 +13,7 @@ test('pad: two digits', () => {
 test('iso: the local calendar day, even late in the evening', () => {
   assert.equal(iso(new Date(2026, 0, 5)), '2026-01-05');
   assert.equal(iso(new Date(2026, 5, 30, 23, 59)), '2026-06-30');
-  assert.equal(iso(new Date(2026, 6, 1, 0, 30)), '2026-07-01');       // toISOString() would give 2026-06-30: it's 23:30 UTC
+  assert.equal(iso(new Date(2026, 6, 1, 0, 30)), '2026-07-01'); // toISOString() would give 2026-06-30: it's 23:30 UTC
 });
 
 test('toDate: local midnight of that day', () => {
@@ -27,10 +27,11 @@ test('dayDiff: whole days, across month ends, years and clock changes', () => {
     ['2026-01-31', '2026-02-01', 1],
     ['2026-02-01', '2026-01-31', -1],
     ['2025-12-31', '2026-01-01', 1],
-    ['2026-03-28', '2026-03-30', 2],      // clocks go forward on 29 March
-    ['2026-10-24', '2026-10-26', 2],      // and back on 25 October
-    ['2024-02-28', '2024-03-01', 2],      // leap year
-  ]) assert.equal(dayDiff(a, b), n, `${a} → ${b}`);
+    ['2026-03-28', '2026-03-30', 2], // clocks go forward on 29 March
+    ['2026-10-24', '2026-10-26', 2], // and back on 25 October
+    ['2024-02-28', '2024-03-01', 2], // leap year
+  ])
+    assert.equal(dayDiff(a, b), n, `${a} → ${b}`);
 });
 
 test('addDays: forwards and back, across month ends and clock changes', () => {
@@ -42,16 +43,18 @@ test('addDays: forwards and back, across month ends and clock changes', () => {
     ['2026-10-25', -1, '2026-10-24'],
     ['2026-12-31', 1, '2027-01-01'],
     ['2026-06-15', 0, '2026-06-15'],
-  ]) assert.equal(addDays(s, n), out, `${s} + ${n}`);
+  ])
+    assert.equal(addDays(s, n), out, `${s} + ${n}`);
 });
 
 test('weekStart: the Monday of that week; a Sunday belongs to the week before', () => {
   for (const [s, out] of [
-    ['2026-12-21', '2026-12-21'],          // Monday
-    ['2026-12-23', '2026-12-21'],          // Wednesday
-    ['2026-12-27', '2026-12-21'],          // Sunday
-    ['2026-01-01', '2025-12-29'],          // Thursday, week starts in the year before
-  ]) assert.equal(weekStart(s), out, s);
+    ['2026-12-21', '2026-12-21'], // Monday
+    ['2026-12-23', '2026-12-21'], // Wednesday
+    ['2026-12-27', '2026-12-21'], // Sunday
+    ['2026-01-01', '2025-12-29'], // Thursday, week starts in the year before
+  ])
+    assert.equal(weekStart(s), out, s);
 });
 
 test('formatDay: day and month, with the year when it is not this year or when asked', () => {

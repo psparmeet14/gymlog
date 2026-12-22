@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fresh, planItem, DEFAULT_EX, DEFAULT_PLAN, DEFAULT_KEY, INC, SET_TARGET, VOLUME_ROWS } from '../../src/core/defaults.js';
+import {
+  fresh,
+  planItem,
+  DEFAULT_EX,
+  DEFAULT_PLAN,
+  DEFAULT_KEY,
+  INC,
+  SET_TARGET,
+  VOLUME_ROWS,
+} from '../../src/core/defaults.js';
 import { normalize, VERSION, MUSCLES } from '../../src/core/data.js';
 
 test('fresh: a valid, empty log with the default plan', () => {
@@ -14,8 +23,11 @@ test('fresh: a valid, empty log with the default plan', () => {
 });
 
 test('fresh: each call is a separate copy', () => {
-  const a = fresh(), b = fresh();
-  a.plan[0].items.pop(); a.settings.key.pop(); a.exercises['Back squat'].type = 'kg';
+  const a = fresh(),
+    b = fresh();
+  a.plan[0].items.pop();
+  a.settings.key.pop();
+  a.exercises['Back squat'].type = 'kg';
   assert.deepEqual(b.plan, DEFAULT_PLAN);
   assert.deepEqual(b.settings.key, DEFAULT_KEY);
   assert.equal(b.exercises['Back squat'].type, 'barbell');

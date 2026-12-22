@@ -9,8 +9,8 @@ import { start } from './ui/app.js';
 import { watchForUpdates } from './ui/update.js';
 
 start();
-/** @type {any} */ (window).gymlog = { importData, state: () => S, render };     // for debugging from the console
-/** @type {any} */ (window).Snapshots = store.Snapshots;                       // for debugging and the browser tests
+/** @type {any} */ (window).gymlog = { importData, state: () => S, render }; // for debugging from the console
+/** @type {any} */ (window).Snapshots = store.Snapshots; // for debugging and the browser tests
 watchForUpdates();
 store.start();
 render();

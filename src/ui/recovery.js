@@ -20,9 +20,9 @@ export function renderRecovery() {
     return;
   }
   const partial = r.kind === 'partial';
-  view.innerHTML = `<section id="recovery"><h1>${partial ? 'Some of your saved data can\'t be read' : 'Your saved data can\'t be read'}</h1>
+  view.innerHTML = `<section id="recovery"><h1>${partial ? "Some of your saved data can't be read" : "Your saved data can't be read"}</h1>
     <p class="sub">Nothing has been changed, and a copy is kept on this device.</p>
-    <section class="card"><p>${partial ? `${esc(capitalize(GymlogData.describeDropped(r.dropped)))} can't be read. Everything else is fine.` : 'The saved data is damaged or isn\'t Gymlog data.'} Choose what to do.</p></section>
+    <section class="card"><p>${partial ? `${esc(capitalize(GymlogData.describeDropped(r.dropped)))} can't be read. Everything else is fine.` : "The saved data is damaged or isn't Gymlog data."} Choose what to do.</p></section>
     ${partial ? `<button class="primary" data-act="rckeep">Continue with what can be read</button><p class="small muted center">${plural(r.repaired.sessions.length, 'session')}. The unreadable part stays in the kept copy.</p>` : ''}
     <button class="btn wide" data-act="rcdownload">Download the saved data</button>
     <button class="btn wide" data-act="import">Restore a backup file</button>
@@ -31,16 +31,37 @@ export function renderRecovery() {
 }
 
 export const actions = {
-  rcreload() { reloadWithUpdate(); },
+  rcreload() {
+    reloadWithUpdate();
+  },
   rcdownload() {
-    const r = store.recovery; let json = true; try { JSON.parse(r.raw); } catch (e) { json = false; }
+    const r = store.recovery;
+    let json = true;
+    try {
+      JSON.parse(r.raw);
+    } catch (e) {
+      json = false;
+    }
     download(`gymlog-saved-data-${today()}.${json ? 'json' : 'txt'}`, r.raw, json ? 'application/json' : 'text/plain');
   },
-  rckeep() { const st = store.recovery.repaired; if (!leaveRecovery()) return; setState(st); commit(); render(); },
+  rckeep() {
+    const st = store.recovery.repaired;
+    if (!leaveRecovery()) return;
+    setState(st);
+    commit();
+    render();
+  },
   rcfresh() {
-    if (!confirm('Start with an empty log? The unreadable data stays in the kept copy, which you can download later from Plan → Backup.')) return;
+    if (
+      !confirm(
+        'Start with an empty log? The unreadable data stays in the kept copy, which you can download later from Plan → Backup.',
+      )
+    )
+      return;
     if (!confirm('Start fresh now?')) return;
     if (!leaveRecovery()) return;
-    setState(fresh()); commit(); render();
+    setState(fresh());
+    commit();
+    render();
   },
 };

@@ -22,7 +22,10 @@ export const shippedFiles = (root = ROOT) => [...shellList(root).filter(f => f !
 /** A short hash of every shipped file's path and contents. */
 export function version(root = ROOT) {
   const h = createHash('sha256');
-  for (const f of shippedFiles(root).sort()) h.update(f + '\0').update(readFileSync(join(root, f))).update('\0');
+  for (const f of shippedFiles(root).sort())
+    h.update(f + '\0')
+      .update(readFileSync(join(root, f)))
+      .update('\0');
   return h.digest('hex').slice(0, 12);
 }
 

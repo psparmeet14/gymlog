@@ -42,7 +42,10 @@ export function score(info, w, r, bar) {
 export function bestSet(info, sets, bar) {
   /** @type {Best|null} */
   let b = null;
-  for (const [w, r] of sets) { const v = score(info, w, r, bar); if (v > 0 && (!b || v > b.v)) b = { v, w, r }; }
+  for (const [w, r] of sets) {
+    const v = score(info, w, r, bar);
+    if (v > 0 && (!b || v > b.v)) b = { v, w, r };
+  }
   return b;
 }
 /**
@@ -55,13 +58,24 @@ export function bestSet(info, sets, bar) {
 export function series(history, info, bar) {
   /** @type {Point[]} */
   const out = [];
-  for (const h of history) { const b = bestSet(info, h.sets, bar); if (b) out.push({ date: h.date, est: h.est, ...b }); }
+  for (const h of history) {
+    const b = bestSet(info, h.sets, bar);
+    if (b) out.push({ date: h.date, est: h.est, ...b });
+  }
   return out;
 }
 /** A score as text: "102 kg", "12 reps", "60 s". @param {{ type: ExerciseType }} info @param {number} v */
-export const fmtVal = (info, v) => info.type === 'time' ? `${Math.round(v)} s` : info.type === 'bw' ? `${num(v)} reps` : info.type === 'plates' ? `${v.toFixed(1)} pl` : `${Math.round(v)} kg`;
+export const fmtVal = (info, v) =>
+  info.type === 'time'
+    ? `${Math.round(v)} s`
+    : info.type === 'bw'
+      ? `${num(v)} reps`
+      : info.type === 'plates'
+        ? `${v.toFixed(1)} pl`
+        : `${Math.round(v)} kg`;
 /** What a score means for this kind of exercise. @param {{ type: ExerciseType }} info */
-export const valLabel = info => info.type === 'time' ? 'best hold' : info.type === 'bw' ? 'best set' : 'est. 1-rep max';
+export const valLabel = info =>
+  info.type === 'time' ? 'best hold' : info.type === 'bw' ? 'best set' : 'est. 1-rep max';
 /** One set as text, with barbell weight as the total: "80 kg × 8". @param {{ type: ExerciseType }} info @param {number} w @param {number} r @param {number} bar */
 export function fmtLoad(info, w, r, bar) {
   if (info.type === 'time') return `${r} s`;
@@ -70,4 +84,5 @@ export function fmtLoad(info, w, r, bar) {
   return `${w} ${info.type === 'plates' ? 'plates' : 'kg'} × ${r}`;
 }
 /** A session's sets as logged: "30×8, 30×7". @param {{ type: ExerciseType }} info @param {LoggedSet[] | number[][]} sets */
-export const fmtSets = (info, sets) => sets.map(([w, r]) => info.type === 'time' ? `${r}s` : w > 0 ? `${w}×${r}` : `${r}`).join(', ');
+export const fmtSets = (info, sets) =>
+  sets.map(([w, r]) => (info.type === 'time' ? `${r}s` : w > 0 ? `${w}×${r}` : `${r}`)).join(', ');

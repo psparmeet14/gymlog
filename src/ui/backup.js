@@ -17,12 +17,14 @@ let installEvt = null;
 
 store.onChange(what => {
   if (what === 'snaps') {
-    const el = $('#snaplist'), n = $('#snapcount');
+    const el = $('#snaplist'),
+      n = $('#snapcount');
     if (el) el.innerHTML = snapsHtml();
     if (n) n.textContent = store.snaps.length ? `(${store.snaps.length})` : '';
   } else if (what === 'storage') {
     storageState = store.persisted ? 'protected' : isIOS() && isStandalone() ? 'installed' : 'at-risk';
-    const el = $('#storage'); if (el) el.innerHTML = storageHtml();
+    const el = $('#storage');
+    if (el) el.innerHTML = storageHtml();
   } else if (what === 'saveFailed') alert('Could not save: storage is full or blocked.');
 });
 
@@ -31,21 +33,35 @@ store.onChange(what => {
  * @param {import('../core/data.js').State} state @param {string} reason
  */
 export async function replaceAll(state, reason) {
-  if (store.recovery) { if (!leaveRecovery()) return false; }
-  else await snapshotNow(reason);
-  setState(state); ui.open = null; ui.detail = null; ui.flash = null; ui.flashBackup = false;
+  if (store.recovery) {
+    if (!leaveRecovery()) return false;
+  } else await snapshotNow(reason);
+  setState(state);
+  ui.open = null;
+  ui.detail = null;
+  ui.flash = null;
+  ui.flashBackup = false;
   commit();
   return true;
 }
 /** Asks before leaving the recovery screen when no copy of the unreadable data could be kept. */
 export function leaveRecovery() {
-  if (!rescued(store.recovery.raw) && !confirm('There was no room to keep a copy of the unreadable data on this device. To keep it, press Cancel and use Download first. Press OK to continue without it.')) return false;
+  if (
+    !rescued(store.recovery.raw) &&
+    !confirm(
+      'There was no room to keep a copy of the unreadable data on this device. To keep it, press Cancel and use Download first. Press OK to continue without it.',
+    )
+  )
+    return false;
   store.clearRecovery();
   return true;
 }
 
 /** @param {import('../core/data.js').Dropped} dropped */
-export const leftOut = dropped => { const n = GymlogData.droppedCount(dropped); return n ? ` ${GymlogData.describeDropped(dropped)} couldn't be read and ${n === 1 ? 'was' : 'were'} left out.` : ''; };
+export const leftOut = dropped => {
+  const n = GymlogData.droppedCount(dropped);
+  return n ? ` ${GymlogData.describeDropped(dropped)} couldn't be read and ${n === 1 ? 'was' : 'were'} left out.` : '';
+};
 /** "Last backup 3 Nov · 2 sessions since". */
 export function backupLine() {
   const b = backupInfo();
@@ -55,10 +71,18 @@ export function backupLine() {
 }
 
 /* ---------- storage status ---------- */
-const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const isStandalone = () => /** @type {any} */ (navigator).standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+const isIOS = () =>
+  /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () =>
+  /** @type {any} */ (navigator).standalone === true ||
+  (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 function storageHtml() {
-  const text = { protected: 'Storage: protected', installed: 'Storage: installed app, not cleared for being unused', 'at-risk': 'Storage: the browser may clear it' }[storageState] || 'Storage: checking…';
+  const text =
+    {
+      protected: 'Storage: protected',
+      installed: 'Storage: installed app, not cleared for being unused',
+      'at-risk': 'Storage: the browser may clear it',
+    }[storageState] || 'Storage: checking…';
   return `<span class="small ${storageState === 'at-risk' ? 'warn' : 'ink2'}">${text}</span>${installEvt ? '<button class="link" data-act="install">Install app</button>' : ''}`;
 }
 function iosHint() {
@@ -69,10 +93,17 @@ function snapsBox() {
   return `<details class="snaps"><summary>Earlier versions <span class="muted" id="snapcount">${store.snaps && store.snaps.length ? `(${store.snaps.length})` : ''}</span></summary><div id="snaplist">${snapsHtml()}</div></details>`;
 }
 export function snapsHtml() {
-  if (store.snapsOk === false) return '<p class="small muted">Earlier versions can\'t be kept in this browser, so export a backup regularly.</p>';
+  if (store.snapsOk === false)
+    return '<p class="small muted">Earlier versions can\'t be kept in this browser, so export a backup regularly.</p>';
   if (!store.snaps) return '<p class="small muted">Loading…</p>';
-  if (!store.snaps.length) return '<p class="small muted">A copy is kept each day you make changes, and before every restore, import or erase.</p>';
-  return store.snaps.map(s => `<div class="snap"><div><b>${fmtStamp(s.at)}</b><div class="small muted">${esc(s.reason)} · ${plural(s.sessions, 'session')}</div></div><button class="btn" data-act="snaprestore" data-id="${s.id}">Restore</button></div>`).join('');
+  if (!store.snaps.length)
+    return '<p class="small muted">A copy is kept each day you make changes, and before every restore, import or erase.</p>';
+  return store.snaps
+    .map(
+      s =>
+        `<div class="snap"><div><b>${fmtStamp(s.at)}</b><div class="small muted">${esc(s.reason)} · ${plural(s.sessions, 'session')}</div></div><button class="btn" data-act="snaprestore" data-id="${s.id}">Restore</button></div>`,
+    )
+    .join('');
 }
 function rescueHtml() {
   const keys = rescueKeys();
@@ -101,68 +132,162 @@ export function backupCard() {
 export async function importData(obj) {
   if (GymlogData.fileKind(obj) === 'history') {
     const h = store.readHistory(obj);
-    if (store.recovery) { if (!leaveRecovery()) return null; } else await snapshotNow('Before importing');
+    if (store.recovery) {
+      if (!leaveRecovery()) return null;
+    } else await snapshotNow('Before importing');
     store.addHistory(h, doneCount);
     return `Imported ${plural(h.sessions.length, 'session')}.` + leftOut(h.dropped);
   }
   const r = readBackup(obj);
   if (!r.ok) throw new Error(r.message);
   const n = r.state.sessions.length;
-  if (!store.recovery && S.sessions.length && !confirm(`Replace everything on this device with the backup (${plural(n, 'session')})? Your current data is kept under Earlier versions first.`)) return null;
+  if (
+    !store.recovery &&
+    S.sessions.length &&
+    !confirm(
+      `Replace everything on this device with the backup (${plural(n, 'session')})? Your current data is kept under Earlier versions first.`,
+    )
+  )
+    return null;
   if (!(await replaceAll(r.state, 'Before restoring a backup'))) return null;
   return `Restored ${plural(n, 'session')}.` + leftOut(r.dropped);
 }
 
 export const actions = {
   async export() {
-    const name = `gymlog-backup-${today()}.json`, text = store.backupText();
+    const name = `gymlog-backup-${today()}.json`,
+      text = store.backupText();
     let shared = false;
     try {
       const file = new File([text], name, { type: 'application/json' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); shared = true; }
-    } catch (e) { if (e && e.name === 'AbortError') return; }
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file] });
+        shared = true;
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
     if (!shared) download(name, text);
     store.markBackedUp();
-    ui.flashBackup = false; render();
+    ui.flashBackup = false;
+    render();
   },
-  import() { $('#file').click(); },
+  import() {
+    $('#file').click();
+  },
   async reset() {
     if (!confirm('Erase every session, body entry and plan change on this device?')) return;
-    if (!confirm(store.snapsOk ? 'Erase now? You can bring it back from Earlier versions on this page.' : 'This cannot be undone. Erase?')) return;
+    if (
+      !confirm(
+        store.snapsOk
+          ? 'Erase now? You can bring it back from Earlier versions on this page.'
+          : 'This cannot be undone. Erase?',
+      )
+    )
+      return;
     await snapshotNow('Before erasing');
-    setState(fresh()); ui.flash = null; ui.flashBackup = false; commit(); render();
+    setState(fresh());
+    ui.flash = null;
+    ui.flashBackup = false;
+    commit();
+    render();
   },
   async snaprestore(b) {
     const snap = await store.getSnapshot(+b.dataset.id);
-    if (!snap) { alert('That copy is no longer there.'); store.refreshSnaps(); return; }
+    if (!snap) {
+      alert('That copy is no longer there.');
+      store.refreshSnaps();
+      return;
+    }
     let obj = null;
-    try { obj = JSON.parse(snap.data); } catch (e) { /* reported below */ }
+    try {
+      obj = JSON.parse(snap.data);
+    } catch (e) {
+      /* reported below */
+    }
     const r = readBackup(obj);
-    if (!r.ok) { alert(r.message === NOT_GYMLOG ? 'That copy can\'t be read, so nothing was changed.' : r.message); return; }
-    if (!store.recovery && !confirm(`Replace your data with the copy from ${fmtStamp(snap.at)} (${plural(r.state.sessions.length, 'session')})? Your current data is kept under Earlier versions first.`)) return;
-    if (await replaceAll(r.state, 'Before restoring an earlier version')) { render(); toast(`Restored the copy from ${fmtStamp(snap.at)}.` + leftOut(r.dropped)); }
+    if (!r.ok) {
+      alert(r.message === NOT_GYMLOG ? "That copy can't be read, so nothing was changed." : r.message);
+      return;
+    }
+    if (
+      !store.recovery &&
+      !confirm(
+        `Replace your data with the copy from ${fmtStamp(snap.at)} (${plural(r.state.sessions.length, 'session')})? Your current data is kept under Earlier versions first.`,
+      )
+    )
+      return;
+    if (await replaceAll(r.state, 'Before restoring an earlier version')) {
+      render();
+      toast(`Restored the copy from ${fmtStamp(snap.at)}.` + leftOut(r.dropped));
+    }
   },
   rescuedl(b) {
-    const k = b.dataset.k, raw = store.readRescue(k); if (raw === null) return;
-    let json = true; try { JSON.parse(raw); } catch (e) { json = false; }
-    download(`gymlog-unreadable-${iso(new Date(Number(k.slice(store.RESCUE.length))))}.${json ? 'json' : 'txt'}`, raw, json ? 'application/json' : 'text/plain');
+    const k = b.dataset.k,
+      raw = store.readRescue(k);
+    if (raw === null) return;
+    let json = true;
+    try {
+      JSON.parse(raw);
+    } catch (e) {
+      json = false;
+    }
+    download(
+      `gymlog-unreadable-${iso(new Date(Number(k.slice(store.RESCUE.length))))}.${json ? 'json' : 'txt'}`,
+      raw,
+      json ? 'application/json' : 'text/plain',
+    );
   },
-  rescuerm(b) { if (confirm('Delete this copy of the unreadable data? It can\'t be brought back.')) { store.removeRescue(b.dataset.k); render(); } },
+  rescuerm(b) {
+    if (confirm("Delete this copy of the unreadable data? It can't be brought back.")) {
+      store.removeRescue(b.dataset.k);
+      render();
+    }
+  },
   async install() {
-    const e = installEvt; if (!e) return;
-    installEvt = null; e.prompt();
-    try { await e.userChoice; } catch (err) { /* dismissed */ }
+    const e = installEvt;
+    if (!e) return;
+    installEvt = null;
+    e.prompt();
+    try {
+      await e.userChoice;
+    } catch (err) {
+      /* dismissed */
+    }
     store.checkStorage();
   },
 };
 
 $('#file').addEventListener('change', async e => {
-  const inp = /** @type {HTMLInputElement} */ (e.target), f = inp.files[0]; inp.value = ''; if (!f) return;
+  const inp = /** @type {HTMLInputElement} */ (e.target),
+    f = inp.files[0];
+  inp.value = '';
+  if (!f) return;
   let obj;
-  try { obj = JSON.parse(await f.text()); } catch (err) { alert(NOT_GYMLOG); return; }
-  try { const msg = await importData(obj); if (msg) { render(); alert(msg); } } catch (err) { alert(err.message); }
+  try {
+    obj = JSON.parse(await f.text());
+  } catch (err) {
+    alert(NOT_GYMLOG);
+    return;
+  }
+  try {
+    const msg = await importData(obj);
+    if (msg) {
+      render();
+      alert(msg);
+    }
+  } catch (err) {
+    alert(err.message);
+  }
 });
 
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; const el = $('#storage'); if (el) el.innerHTML = storageHtml(); });
-window.addEventListener('appinstalled', () => { installEvt = null; store.checkStorage(); });
-
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installEvt = e;
+  const el = $('#storage');
+  if (el) el.innerHTML = storageHtml();
+});
+window.addEventListener('appinstalled', () => {
+  installEvt = null;
+  store.checkStorage();
+});

@@ -14,36 +14,75 @@ const ex = {
 test('exInfo: muscle, type and weight step; unknown exercises are Other, in kg', () => {
   assert.deepEqual(exInfo(ex, 'Bench'), { muscle: 'Chest', type: 'barbell', inc: 2.5 });
   assert.deepEqual(exInfo(ex, 'Row'), { muscle: 'Back', type: 'plates', inc: 1 });
-  assert.deepEqual(exInfo(ex, 'Curl'), { muscle: 'Biceps', type: 'kg', inc: 1 });          // own step
+  assert.deepEqual(exInfo(ex, 'Curl'), { muscle: 'Biceps', type: 'kg', inc: 1 }); // own step
   assert.deepEqual(exInfo(ex, 'Plank'), { muscle: 'Abs', type: 'time', inc: 0 });
   assert.deepEqual(exInfo(ex, 'Nope'), { muscle: 'Other', type: 'kg', inc: 2.5 });
 });
 
 test('score: estimated 1-rep max for loads, reps for bodyweight, seconds for holds', () => {
   for (const [type, w, r, out] of [
-    ['barbell', 30, 6, 80 * 1.2],        // 2 × 30 + 20 kg bar, Epley: × (1 + 6/30)
+    ['barbell', 30, 6, 80 * 1.2], // 2 × 30 + 20 kg bar, Epley: × (1 + 6/30)
     ['kg', 30, 9, 30 * 1.3],
     ['plates', 8, 12, 8 * 1.4],
-    ['kg', 30, 20, 30 * 1.4],            // reps over 12 count as 12
-    ['kg', 0, 10, 0],                    // no load, no score
-    ['bw', 10, 8, 8],                    // added weight doesn't change the score
+    ['kg', 30, 20, 30 * 1.4], // reps over 12 count as 12
+    ['kg', 0, 10, 0], // no load, no score
+    ['bw', 10, 8, 8], // added weight doesn't change the score
     ['time', 0, 60, 60],
-  ]) assert.ok(Math.abs(score({ type }, w, r, BAR) - out) < 1e-9, `${type} ${w}×${r}`);
+  ])
+    assert.ok(Math.abs(score({ type }, w, r, BAR) - out) < 1e-9, `${type} ${w}×${r}`);
 });
 
 test('bestSet: the highest-scoring set, or null when nothing scores', () => {
-  assert.deepEqual(bestSet({ type: 'kg' }, [[30, 8], [32.5, 6], [30, 7]], BAR), { v: 32.5 * 1.2, w: 32.5, r: 6 });
-  assert.deepEqual(bestSet({ type: 'kg' }, [[30, 10], [32.5, 6]], BAR), { v: 30 * (1 + 10 / 30), w: 30, r: 10 });
+  assert.deepEqual(
+    bestSet(
+      { type: 'kg' },
+      [
+        [30, 8],
+        [32.5, 6],
+        [30, 7],
+      ],
+      BAR,
+    ),
+    { v: 32.5 * 1.2, w: 32.5, r: 6 },
+  );
+  assert.deepEqual(
+    bestSet(
+      { type: 'kg' },
+      [
+        [30, 10],
+        [32.5, 6],
+      ],
+      BAR,
+    ),
+    { v: 30 * (1 + 10 / 30), w: 30, r: 10 },
+  );
   assert.equal(bestSet({ type: 'kg' }, [[0, 8]], BAR), null);
   assert.equal(bestSet({ type: 'kg' }, [], BAR), null);
-  assert.deepEqual(bestSet({ type: 'bw' }, [[0, 8], [0, 10]], BAR), { v: 10, w: 0, r: 10 });   // first best wins ties
+  assert.deepEqual(
+    bestSet(
+      { type: 'bw' },
+      [
+        [0, 8],
+        [0, 10],
+      ],
+      BAR,
+    ),
+    { v: 10, w: 0, r: 10 },
+  ); // first best wins ties
 });
 
 test('series: the best set of each session, skipping sessions where nothing scores', () => {
   const hist = [
     { date: '2026-01-05', sets: [[30, 8]] },
     { date: '2026-01-08', sets: [[0, 8]] },
-    { date: '2026-01-12', sets: [[30, 9], [30, 8]], est: true },
+    {
+      date: '2026-01-12',
+      sets: [
+        [30, 9],
+        [30, 8],
+      ],
+      est: true,
+    },
   ];
   assert.deepEqual(series(hist, { type: 'kg' }, BAR), [
     { date: '2026-01-05', est: undefined, v: 30 * (1 + 8 / 30), w: 30, r: 8 },
@@ -73,7 +112,25 @@ test('fmtLoad: one set as text; barbell shows the total with the bar', () => {
 });
 
 test('fmtSets: a session as logged', () => {
-  assert.equal(fmtSets({ type: 'kg' }, [[30, 8], [30, 7]]), '30×8, 30×7');
-  assert.equal(fmtSets({ type: 'bw' }, [[0, 8], [5, 6]]), '8, 5×6');
-  assert.equal(fmtSets({ type: 'time' }, [[0, 45], [0, 50]]), '45s, 50s');
+  assert.equal(
+    fmtSets({ type: 'kg' }, [
+      [30, 8],
+      [30, 7],
+    ]),
+    '30×8, 30×7',
+  );
+  assert.equal(
+    fmtSets({ type: 'bw' }, [
+      [0, 8],
+      [5, 6],
+    ]),
+    '8, 5×6',
+  );
+  assert.equal(
+    fmtSets({ type: 'time' }, [
+      [0, 45],
+      [0, 50],
+    ]),
+    '45s, 50s',
+  );
 });

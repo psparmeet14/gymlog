@@ -21,36 +21,69 @@ import { lastDate } from './analysis.js';
  * @returns {Target}
  */
 export function targetFor(item, info, history, daysOff = 0) {
-  const hist = history, n = item.sets, lo = item.min, hi = item.max, inc = info.inc;
+  const hist = history,
+    n = item.sets,
+    lo = item.min,
+    hi = item.max,
+    inc = info.inc;
   const noLoad = info.type === 'bw' || info.type === 'time';
-  if (!hist.length) return { w: noLoad ? 0 : null, reps: Array(n).fill(lo), note: noLoad ? 'First time.' : `First time: pick a weight you could do ${hi} times.` };
+  if (!hist.length)
+    return {
+      w: noLoad ? 0 : null,
+      reps: Array(n).fill(lo),
+      note: noLoad ? 'First time.' : `First time: pick a weight you could do ${hi} times.`,
+    };
   const last = hist[hist.length - 1];
   const ws = [...new Set(last.sets.map(s => s[0]))].sort((a, b) => b - a);
   const at = w => last.sets.filter(s => s[0] === w).map(s => s[1]);
-  let W = ws[0], reps, note, r = at(W);
-  if (r.length >= n) {                                   // straight sets last time
+  let W = ws[0],
+    reps,
+    note,
+    r = at(W);
+  if (r.length >= n) {
+    // straight sets last time
     r = r.slice(0, n);
     if (r.every(x => x >= hi)) {
-      if (inc > 0) { W = num(W + inc); reps = Array(n).fill(lo); note = `Every set reached ${hi}. Weight goes up.`; }
-      else { reps = r; note = 'Top of the range. Make it harder.'; }
+      if (inc > 0) {
+        W = num(W + inc);
+        reps = Array(n).fill(lo);
+        note = `Every set reached ${hi}. Weight goes up.`;
+      } else {
+        reps = r;
+        note = 'Top of the range. Make it harder.';
+      }
     } else {
       const i = r.findIndex(x => x < hi);
-      reps = r.map((x, j) => j === i ? x + 1 : x);
+      reps = r.map((x, j) => (j === i ? x + 1 : x));
       note = 'Same weight, one more rep.';
     }
-  } else {                                               // ramped last time: heaviest weight done for at least `lo`
+  } else {
+    // ramped last time: heaviest weight done for at least `lo`
     const ok = ws.find(w => Math.max(...at(w)) >= lo);
-    if (ok !== undefined) { W = ok; const m = clamp(Math.max(...at(ok)), lo, hi); reps = Array.from({ length: n }, (_, i) => Math.max(lo, m - i)); }
-    else { W = roundTo(ws[0] * 0.9, inc); reps = Array(n).fill(lo); }
+    if (ok !== undefined) {
+      W = ok;
+      const m = clamp(Math.max(...at(ok)), lo, hi);
+      reps = Array.from({ length: n }, (_, i) => Math.max(lo, m - i));
+    } else {
+      W = roundTo(ws[0] * 0.9, inc);
+      reps = Array(n).fill(lo);
+    }
     note = noLoad ? 'Same reps or better on every set.' : 'Same weight on every set from now on.';
   }
   const gap = daysOff;
-  if (gap > 14 && !noLoad && W > 0) { W = roundTo(W * 0.9, inc); reps = Array(n).fill(lo); note = `Back after ${gap} days: about 90% to start.`; }
+  if (gap > 14 && !noLoad && W > 0) {
+    W = roundTo(W * 0.9, inc);
+    reps = Array(n).fill(lo);
+    note = `Back after ${gap} days: about 90% to start.`;
+  }
   return { w: W, reps, note };
 }
 
 /** Days since the last logged session, 0 when there is none. @param {Index} index @param {string} today */
-export const daysOff = (index, today) => { const l = lastDate(index); return l ? dayDiff(l, today) : 0; };
+export const daysOff = (index, today) => {
+  const l = lastDate(index);
+  return l ? dayDiff(l, today) : 0;
+};
 
 /**
  * One exercise of today's workout, with its sets filled in from the target.
@@ -68,12 +101,21 @@ export function draftItem(it, ctx) {
  * @param {Session[]} sorted  sessions, oldest first
  */
 export function nextPlan(plan, sorted) {
-  const names = plan.map(p => p.name), ss = sorted;
-  for (let i = ss.length - 1; i >= 0; i--) { const k = names.indexOf(ss[i].name); if (k >= 0) return (k + 1) % names.length; }
+  const names = plan.map(p => p.name),
+    ss = sorted;
+  for (let i = ss.length - 1; i >= 0; i--) {
+    const k = names.indexOf(ss[i].name);
+    if (k >= 0) return (k + 1) % names.length;
+  }
   return 0;
 }
 /** Today's workout from one workout of the plan. @param {Workout} workout @param {DraftContext} ctx @returns {Draft} */
-export const makeDraft = (workout, ctx) => ({ made: ctx.today, date: ctx.today, name: workout.name, items: workout.items.map(it => draftItem(it, ctx)) });
+export const makeDraft = (workout, ctx) => ({
+  made: ctx.today,
+  date: ctx.today,
+  name: workout.name,
+  items: workout.items.map(it => draftItem(it, ctx)),
+});
 /** Sets ticked so far. @param {Draft} d */
 export const doneCount = d => d.items.reduce((a, it) => a + it.sets.filter(s => s.done).length, 0);
 /** A workout made on an earlier day with nothing ticked, not an edit and not dated by hand: replaced by a fresh one. @param {Draft} d @param {string} today */

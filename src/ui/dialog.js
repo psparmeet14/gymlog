@@ -17,9 +17,13 @@ export function pickExercise(title, extra, done) {
     <label class="f">Exercise<select id="dx"><option value="">New exercise…</option>${exOptions()}</select></label>
     <div id="dnew"><label class="f">Name<input type="text" id="dn" autocomplete="off"></label>
       <div class="row"><label class="f">Muscle<select id="dm">${MUSCLES.map(m => `<option>${m}</option>`).join('')}</select></label>
-      <label class="f">Logged as<select id="dt">${Object.entries(TYPE_LABEL).map(([k, v]) => `<option value="${k}"${k === 'kg' ? ' selected' : ''}>${v}</option>`).join('')}</select></label></div></div>
+      <label class="f">Logged as<select id="dt">${Object.entries(TYPE_LABEL)
+        .map(([k, v]) => `<option value="${k}"${k === 'kg' ? ' selected' : ''}>${v}</option>`)
+        .join('')}</select></label></div></div>
     <div class="row"><button class="btn" data-act="dcancel">Cancel</button><button class="primary" data-act="dok" style="height:44px">OK</button></div>${extra || ''}`;
-  $('#dx').onchange = e => { $('#dnew').hidden = !!e.target.value; };
+  $('#dx').onchange = e => {
+    $('#dnew').hidden = !!e.target.value;
+  };
   dlg.showModal();
 }
 function dialogResult() {
@@ -33,6 +37,15 @@ function dialogResult() {
 }
 
 export const actions = {
-  dcancel() { dlg.close(); },
-  dok() { const name = dialogResult(); if (!name) return; dlgDone(name); commit(); dlg.close(); render(); },
+  dcancel() {
+    dlg.close();
+  },
+  dok() {
+    const name = dialogResult();
+    if (!name) return;
+    dlgDone(name);
+    commit();
+    dlg.close();
+    render();
+  },
 };

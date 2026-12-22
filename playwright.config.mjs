@@ -4,7 +4,7 @@ const PORT = 4173;
 
 export default defineConfig({
   testDir: 'tests',
-  testIgnore: 'unit/**',          // unit tests run on Node's own test runner: npm run test:unit
+  testIgnore: 'unit/**', // unit tests run on Node's own test runner: npm run test:unit
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

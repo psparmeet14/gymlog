@@ -15,11 +15,20 @@ let toastAction = null;
 export function toast(text, label, action, ms = 8000) {
   const el = $('#toast');
   el.innerHTML = `<span>${esc(text)}</span>${label ? `<button data-act="toastact">${esc(label)}</button>` : ''}`;
-  el.hidden = false; toastAction = action || null;
-  clearTimeout(toastTimer); toastTimer = label && ms === 0 ? null : setTimeout(hideToast, label ? ms : 4000);
+  el.hidden = false;
+  toastAction = action || null;
+  clearTimeout(toastTimer);
+  toastTimer = label && ms === 0 ? null : setTimeout(hideToast, label ? ms : 4000);
 }
-function hideToast() { $('#toast').hidden = true; toastAction = null; }
+function hideToast() {
+  $('#toast').hidden = true;
+  toastAction = null;
+}
 
 export const actions = {
-  toastact() { const a = toastAction; hideToast(); if (a) a(); },
+  toastact() {
+    const a = toastAction;
+    hideToast();
+    if (a) a();
+  },
 };

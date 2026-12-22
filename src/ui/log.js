@@ -1,9 +1,20 @@
 // @ts-check
 /* The log as the screens read it: the pure functions in src/core applied to the current data and today's date. */
 import * as GymlogData from '../core/data.js';
-import { exInfo as exerciseInfo, bestSet as bestSetOf, series as seriesOf, fmtLoad as fmtLoadOf } from '../core/strength.js';
+import {
+  exInfo as exerciseInfo,
+  bestSet as bestSetOf,
+  series as seriesOf,
+  fmtLoad as fmtLoadOf,
+} from '../core/strength.js';
 import { draftItem, nextPlan as nextWorkout, makeDraft as makeDraftOf, isStaleDraft } from '../core/progression.js';
-import { lastDate as lastDay, weekCounts as weekCountsOf, hardSets as hardSetsOf, bodyStats as bodyStatsOf, insights as insightsOf } from '../core/analysis.js';
+import {
+  lastDate as lastDay,
+  weekCounts as weekCountsOf,
+  hardSets as hardSetsOf,
+  bodyStats as bodyStatsOf,
+  insights as insightsOf,
+} from '../core/analysis.js';
 import { S, index as idx, save } from '../store.js';
 import { today } from '../clock.js';
 import { esc } from './common.js';
@@ -12,7 +23,13 @@ import { esc } from './common.js';
 export { idx };
 export const MUSCLES = GymlogData.MUSCLES;
 export const UNIT = { barbell: 'kg per side', kg: 'kg', plates: 'plates', bw: 'added kg', time: '' };
-export const TYPE_LABEL = { barbell: 'Barbell (kg per side)', kg: 'Dumbbell / machine (kg)', plates: 'Stack (plates)', bw: 'Bodyweight', time: 'Timed (seconds)' };
+export const TYPE_LABEL = {
+  barbell: 'Barbell (kg per side)',
+  kg: 'Dumbbell / machine (kg)',
+  plates: 'Stack (plates)',
+  bw: 'Bodyweight',
+  time: 'Timed (seconds)',
+};
 
 /** @param {string} name */
 export const exInfo = name => exerciseInfo(S.exercises, name);
@@ -33,7 +50,10 @@ export const makeDraft = pi => makeDraftOf(S.plan[pi], draftCtx());
 export function getDraft() {
   let d = S.draft;
   if (d && isStaleDraft(d, today())) d = null;
-  if (!d && S.plan.length) { d = S.draft = makeDraft(nextPlan()); save(); }
+  if (!d && S.plan.length) {
+    d = S.draft = makeDraft(nextPlan());
+    save();
+  }
   return d;
 }
 /** @param {number} n */
@@ -47,5 +67,13 @@ export const insights = () => insightsOf(S, idx(), today());
 export function exOptions(sel) {
   const by = {};
   for (const [n, e] of Object.entries(S.exercises)) (by[e.muscle] = by[e.muscle] || []).push(n);
-  return MUSCLES.filter(m => by[m]).map(m => `<optgroup label="${esc(m)}">${by[m].sort().map(n => `<option${n === sel ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('');
+  return MUSCLES.filter(m => by[m])
+    .map(
+      m =>
+        `<optgroup label="${esc(m)}">${by[m]
+          .sort()
+          .map(n => `<option${n === sel ? ' selected' : ''}>${esc(n)}</option>`)
+          .join('')}</optgroup>`,
+    )
+    .join('');
 }
