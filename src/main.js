@@ -1,17 +1,15 @@
 /* Gymlog: local-first workout log. All data stays in this browser (localStorage); nothing is sent anywhere. */
 import * as GymlogData from './core/data.js';
-import { Snapshots } from './snapshots.js';
+import * as store from './store.js';
+import { S, index as idx, save, commit, setState, rescueKeys, rescued, snapshotNow, readBackup, NOT_GYMLOG, backupInfo, wantsBackupReminder } from './store.js';
+import { today, thisYear, now } from './clock.js';
 import { MON, pad, iso, toDate, dayDiff, addDays, formatDay } from './core/dates.js';
 import { num, clamp } from './core/numbers.js';
 import { SET_TARGET, VOLUME_ROWS, planItem as P, fresh } from './core/defaults.js';
 import { exInfo as exerciseInfo, bestSet as bestSetOf, series as seriesOf, fmtVal, valLabel, fmtLoad as fmtLoadOf, fmtSets } from './core/strength.js';
 import { draftItem, nextPlan as nextWorkout, makeDraft as makeDraftOf, doneCount, isStaleDraft } from './core/progression.js';
-import { indexSessions, lastDate as lastDay, weekCounts as weekCountsOf, hardSets as hardSetsOf, trend, bodyStats as bodyStatsOf, insights as insightsOf } from './core/analysis.js';
+import { lastDate as lastDay, weekCounts as weekCountsOf, hardSets as hardSetsOf, trend, bodyStats as bodyStatsOf, insights as insightsOf } from './core/analysis.js';
 
-const KEY = 'gymlog.v1';              // the data itself (the name is fixed; the data's version is inside it)
-const META_KEY = 'gymlog.meta';       // backup and snapshot bookkeeping; never part of a backup
-const RESCUE = 'gymlog.rescue.';      // + time: saved text the app couldn't use, kept untouched
-const RESCUE_KEEP = 3;
 const MUSCLES = GymlogData.MUSCLES;
 const UNIT = { barbell: 'kg per side', kg: 'kg', plates: 'plates', bw: 'added kg', time: '' };
 const TYPE_LABEL = { barbell: 'Barbell (kg per side)', kg: 'Dumbbell / machine (kg)', plates: 'Stack (plates)', bw: 'Bodyweight', time: 'Timed (seconds)' };
@@ -19,145 +17,45 @@ const TYPE_LABEL = { barbell: 'Barbell (kg per side)', kg: 'Dumbbell / machine (
 /* ---------- helpers ---------- */
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const today = () => iso(new Date());
-const fmtDate = (s, year) => formatDay(s, new Date().getFullYear(), year);
+const fmtDate = (s, year) => formatDay(s, thisYear(), year);
 
-/* ---------- state ---------- */
-/* Bookkeeping kept beside the data: last backup, last daily snapshot, last reminder. */
-function readMeta() { try { const m = JSON.parse(localStorage.getItem(META_KEY)); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } }
-function writeMeta(patch) { try { localStorage.setItem(META_KEY, JSON.stringify({ ...readMeta(), ...patch })); } catch (e) { /* not worth stopping for */ } }
+/* ---------- view state ---------- */
+const ui = { tab: 'today', range: '1Y', detail: null, shown: 30, open: null, flash: null, flashBackup: false };
+let storageState = null, installEvt = null;
 
-/* Saved text the app can't use is copied aside before anything could replace it. */
-function rescueKeys() {
-  const out = [];
-  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(RESCUE)) out.push(k); } } catch (e) { /* blocked */ }
-  return out.sort((a, b) => Number(b.slice(RESCUE.length)) - Number(a.slice(RESCUE.length)));        // newest first
-}
-const rescued = raw => rescueKeys().some(k => localStorage.getItem(k) === raw);
-function keepRescue(raw) {
-  try {
-    if (rescued(raw)) return;
-    localStorage.setItem(RESCUE + Date.now(), raw);
-    for (const k of rescueKeys().slice(RESCUE_KEEP)) localStorage.removeItem(k);
-  } catch (e) { /* storage full: the recovery screen still offers a download, and leaving it asks first */ }
-}
-
-/**
- * Reads the saved data. It never writes the data key: anything it can't use completely goes to the recovery screen untouched.
- * @returns {{ state: object, recovery?: { kind: 'damaged'|'partial'|'newer', raw: string, version?: number, repaired?: object, dropped?: object }, migratedFrom?: string }}
- */
-function load() {
-  let raw;
-  try { raw = localStorage.getItem(KEY); } catch (e) { return { state: fresh() }; }        // storage blocked: save() will say so
-  if (raw === null) return { state: fresh() };
-  const fail = (kind, extra) => { keepRescue(raw); return { state: fresh(), recovery: { kind, raw, ...extra } }; };
-  let obj;
-  try { obj = JSON.parse(raw); } catch (e) { return fail('damaged'); }
-  const v = GymlogData.versionOf(obj);
-  if (v === null) return fail('damaged');
-  if (v > GymlogData.VERSION) return fail('newer', { version: v });
-  let migratedFrom = null;
-  if (v < GymlogData.VERSION) { try { obj = GymlogData.migrate(obj); migratedFrom = raw; } catch (e) { return fail('damaged'); } }
-  const r = GymlogData.normalize(obj, fresh());
-  if (!r.ok) return fail('damaged');
-  if (GymlogData.droppedCount(r.dropped)) return fail('partial', { repaired: r.state, dropped: r.dropped });
-  return { state: r.state, migratedFrom };
-}
-const boot = load();
-let S = boot.state;
-let _idx = null;
-const ui = { tab: 'today', range: '1Y', detail: null, shown: 30, open: null, flash: null, flashBackup: false, recovery: boot.recovery || null, snaps: null };
-let holdSaves = false, snapsOk = null;      // snapsOk: null until known, then whether earlier versions can be kept
-
-function save() {
-  if (ui.recovery) return;                  // the recovery screen decides what happens to the saved data
-  if (holdSaves) return;                    // a copy is being taken first; saved right after
-  const next = JSON.stringify(S);
-  let prev = null;
-  try { prev = localStorage.getItem(KEY); } catch (e) { /* blocked: setItem reports it */ }
-  if (prev === next) return;
-  dailySnapshot(prev);
-  try { localStorage.setItem(KEY, next); } catch (e) { alert('Could not save: storage is full or blocked.'); }
-}
-function commit() { _idx = null; save(); }
-
-/* ---------- earlier versions ---------- */
-const countSessions = raw => { try { return JSON.parse(raw).sessions.length; } catch (e) { return 0; } };
-function keepSnapshot(kind, reason, raw) {
-  return Snapshots.add({ kind, reason, data: raw, sessions: countSessions(raw), at: Date.now() }).then(id => { refreshSnaps(); return id; });
-}
-/** On the first change of each day, keep the data as it was before it. Changes to the workout in progress alone don't count. */
-function dailySnapshot(prev) {
-  if (!prev || snapsOk === false) return;
-  const day = today();
-  if (readMeta().snapDay === day) return;
-  let p;
-  try { p = JSON.parse(prev); } catch (e) { return; }
-  if (JSON.stringify({ ...p, draft: null }) === JSON.stringify({ ...S, draft: null })) return;
-  writeMeta({ snapDay: day });
-  keepSnapshot('auto', 'Daily copy', prev);
-}
-/** Keeps the saved data before something replaces it. Resolves once the copy is stored, or couldn't be. */
-async function snapshotNow(reason) {
-  let raw = null;
-  try { raw = localStorage.getItem(KEY); } catch (e) { /* blocked */ }
-  if (raw === null) return null;
-  writeMeta({ snapDay: today() });
-  return keepSnapshot('event', reason, raw);
-}
-async function refreshSnaps() {
-  const list = await Snapshots.list();
-  if (list === null) snapsOk = false;
-  ui.snaps = list || [];
-  const el = $('#snaplist'), n = $('#snapcount');
-  if (el) el.innerHTML = snapsHtml();
-  if (n) n.textContent = ui.snaps.length ? `(${ui.snaps.length})` : '';
-}
+store.onChange(what => {
+  if (what === 'snaps') {
+    const el = $('#snaplist'), n = $('#snapcount');
+    if (el) el.innerHTML = snapsHtml();
+    if (n) n.textContent = store.snaps.length ? `(${store.snaps.length})` : '';
+  } else if (what === 'storage') {
+    storageState = store.persisted ? 'protected' : isIOS() && isStandalone() ? 'installed' : 'at-risk';
+    const el = $('#storage'); if (el) el.innerHTML = storageHtml();
+  } else if (what === 'saveFailed') alert('Could not save: storage is full or blocked.');
+});
 
 /** Replaces all data (restore), keeping a copy of what was there. Leaves the recovery screen if it was showing. */
 async function replaceAll(state, reason) {
-  if (ui.recovery) { if (!leaveRecovery()) return false; }
+  if (store.recovery) { if (!leaveRecovery()) return false; }
   else await snapshotNow(reason);
-  S = state; ui.open = null; ui.detail = null; ui.flash = null; ui.flashBackup = false;
+  setState(state); ui.open = null; ui.detail = null; ui.flash = null; ui.flashBackup = false;
   commit();
   return true;
 }
 function leaveRecovery() {
-  if (!rescued(ui.recovery.raw) && !confirm('There was no room to keep a copy of the unreadable data on this device. To keep it, press Cancel and use Download first. Press OK to continue without it.')) return false;
-  ui.recovery = null;
+  if (!rescued(store.recovery.raw) && !confirm('There was no room to keep a copy of the unreadable data on this device. To keep it, press Cancel and use Download first. Press OK to continue without it.')) return false;
+  store.clearRecovery();
   return true;
 }
 
 /* ---------- backups ---------- */
-const NOT_GYMLOG = "This file isn't a Gymlog backup, so nothing was changed.";
-/** A parsed backup as clean current-version data, or why it can't be used. */
-function readBackup(obj) {
-  const kind = GymlogData.fileKind(obj);
-  if (kind === 'newer') return { ok: false, message: 'This backup was made by a newer version of Gymlog. Reload the app to update it, then try again.' };
-  if (kind !== 'backup') return { ok: false, message: NOT_GYMLOG };
-  let o = obj;
-  try { if (o.v < GymlogData.VERSION) o = GymlogData.migrate(o); } catch (e) { return { ok: false, message: NOT_GYMLOG }; }
-  const r = GymlogData.normalize(o, fresh());
-  return r.ok ? { ok: true, state: r.state, dropped: r.dropped } : { ok: false, message: NOT_GYMLOG };
-}
 const leftOut = dropped => { const n = GymlogData.droppedCount(dropped); return n ? ` ${GymlogData.describeDropped(dropped)} couldn't be read and ${n === 1 ? 'was' : 'were'} left out.` : ''; };
-function backupInfo() {
-  const m = readMeta(), n = S.sessions.length;
-  return { at: m.lastBackupAt || null, since: m.lastBackupAt ? Math.max(0, n - (m.sessionsAtBackup || 0)) : n };
-}
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function backupLine() {
   const b = backupInfo();
   if (!b.at) return b.since ? `No backup yet · ${plural(b.since, 'session')} not backed up` : 'No backup yet';
   const d = iso(new Date(b.at));
   return `Last backup ${d === today() ? 'today' : fmtDate(d)} · ${b.since ? `${plural(b.since, 'session')} since` : 'nothing new since'}`;
-}
-/** After a workout: suggest a backup when the last one is at least a week old and there's something new. At most once a day. */
-function wantsBackupReminder() {
-  const b = backupInfo(), t = today();
-  if (!b.since || readMeta().reminderDay === t) return false;
-  const first = idx().sorted[0], since = b.at ? iso(new Date(b.at)) : first ? first.date : t;
-  return dayDiff(since, t) >= 7;
 }
 function download(name, text, type = 'application/json') {
   const a = document.createElement('a');
@@ -168,13 +66,6 @@ function download(name, text, type = 'application/json') {
 /* ---------- storage status ---------- */
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isStandalone = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
-let storageState = null, installEvt = null;
-async function checkStorage() {
-  let kept = false;
-  try { if (navigator.storage && navigator.storage.persisted) kept = (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch (e) { /* unsupported */ }
-  storageState = kept ? 'protected' : isIOS() && isStandalone() ? 'installed' : 'at-risk';
-  const el = $('#storage'); if (el) el.innerHTML = storageHtml();
-}
 function storageHtml() {
   const text = { protected: 'Storage: protected', installed: 'Storage: installed app, not cleared for being unused', 'at-risk': 'Storage: the browser may clear it' }[storageState] || 'Storage: checking…';
   return `<span class="small ${storageState === 'at-risk' ? 'warn' : 'ink2'}">${text}</span>${installEvt ? '<button class="link" data-act="install">Install app</button>' : ''}`;
@@ -182,7 +73,6 @@ function storageHtml() {
 
 /* ---------- the log, through the pure functions in src/core ---------- */
 const exInfo = name => exerciseInfo(S.exercises, name);
-function idx() { return _idx || (_idx = indexSessions(S.sessions)); }
 const lastDate = () => lastDay(idx());
 const bestSet = (info, sets) => bestSetOf(info, sets, S.settings.bar);
 const series = name => seriesOf(idx().byEx[name] || [], exInfo(name), S.settings.bar);
@@ -374,21 +264,21 @@ function iosHint() {
     <p class="small ink2">The Home Screen app starts empty, so export a backup here first and import it there.</p></div>`;
 }
 function snapsBox() {
-  return `<details class="snaps"><summary>Earlier versions <span class="muted" id="snapcount">${ui.snaps && ui.snaps.length ? `(${ui.snaps.length})` : ''}</span></summary><div id="snaplist">${snapsHtml()}</div></details>`;
+  return `<details class="snaps"><summary>Earlier versions <span class="muted" id="snapcount">${store.snaps && store.snaps.length ? `(${store.snaps.length})` : ''}</span></summary><div id="snaplist">${snapsHtml()}</div></details>`;
 }
 function snapsHtml() {
-  if (snapsOk === false) return '<p class="small muted">Earlier versions can\'t be kept in this browser, so export a backup regularly.</p>';
-  if (!ui.snaps) return '<p class="small muted">Loading…</p>';
-  if (!ui.snaps.length) return '<p class="small muted">A copy is kept each day you make changes, and before every restore, import or erase.</p>';
-  return ui.snaps.map(s => `<div class="snap"><div><b>${fmtStamp(s.at)}</b><div class="small muted">${esc(s.reason)} · ${plural(s.sessions, 'session')}</div></div><button class="btn" data-act="snaprestore" data-id="${s.id}">Restore</button></div>`).join('');
+  if (store.snapsOk === false) return '<p class="small muted">Earlier versions can\'t be kept in this browser, so export a backup regularly.</p>';
+  if (!store.snaps) return '<p class="small muted">Loading…</p>';
+  if (!store.snaps.length) return '<p class="small muted">A copy is kept each day you make changes, and before every restore, import or erase.</p>';
+  return store.snaps.map(s => `<div class="snap"><div><b>${fmtStamp(s.at)}</b><div class="small muted">${esc(s.reason)} · ${plural(s.sessions, 'session')}</div></div><button class="btn" data-act="snaprestore" data-id="${s.id}">Restore</button></div>`).join('');
 }
 function rescueHtml() {
   const keys = rescueKeys();
   if (!keys.length) return '';
-  return `<div class="rescue"><p class="small ink2">Data that couldn't be read, kept untouched:</p>${keys.map(k => `<div class="snap"><span class="small">${fmtStamp(Number(k.slice(RESCUE.length)))}</span><span><button class="link" data-act="rescuedl" data-k="${esc(k)}">Download</button><button class="link danger" data-act="rescuerm" data-k="${esc(k)}">Delete</button></span></div>`).join('')}</div>`;
+  return `<div class="rescue"><p class="small ink2">Data that couldn't be read, kept untouched:</p>${keys.map(k => `<div class="snap"><span class="small">${fmtStamp(Number(k.slice(store.RESCUE.length)))}</span><span><button class="link" data-act="rescuedl" data-k="${esc(k)}">Download</button><button class="link danger" data-act="rescuerm" data-k="${esc(k)}">Delete</button></span></div>`).join('')}</div>`;
 }
 function renderRecovery() {
-  const r = ui.recovery;
+  const r = store.recovery;
   if (r.kind === 'newer') {
     view.innerHTML = `<section id="recovery"><h1>Saved by a newer version of Gymlog</h1>
       <p class="sub">Your data is safe and hasn't been changed.</p>
@@ -410,8 +300,8 @@ function renderRecovery() {
 
 const VIEWS = { today: renderToday, progress: renderProgress, history: renderHistory, plan: renderPlan };
 function render() {
-  document.body.classList.toggle('recovering', !!ui.recovery);
-  if (ui.recovery) { renderRecovery(); return; }
+  document.body.classList.toggle('recovering', !!store.recovery);
+  if (store.recovery) { renderRecovery(); return; }
   VIEWS[ui.tab]();
   for (const b of document.querySelectorAll('#tabs button')) b.toggleAttribute('aria-current', false), b.dataset.tab === ui.tab && b.setAttribute('aria-current', 'page');
 }
@@ -489,13 +379,13 @@ const ACT = {
       const info = exInfo(e.ex), prev = series(e.ex).filter(p => !d.editId || p.date < d.date), b = bestSet(info, e.sets);
       if (b && prev.length && b.v > Math.max(...prev.map(p => p.v))) prs.push(`${e.ex} ${fmtLoad(info, b.w, b.r)}`);
     }
-    const sess = { id: d.editId || 's' + Date.now(), date: d.date, name: d.name, entries };
+    const sess = { id: d.editId || 's' + now(), date: d.date, name: d.name, entries };
     S.sessions = S.sessions.filter(s => s.id !== sess.id).concat(sess);
     S.draft = null; commit();
     const n = entries.reduce((a, e) => a + e.sets.length, 0);
     ui.flash = `${n} sets on ${fmtDate(sess.date)}.` + (prs.length ? ` Best ever: ${prs.join('; ')}.` : '') + (S.plan.length ? ` Next up: ${S.plan[nextPlan()].name}.` : '');
     ui.flashBackup = wantsBackupReminder();
-    if (ui.flashBackup) writeMeta({ reminderDay: today() });
+    if (ui.flashBackup) store.markReminded();
     render(); window.scrollTo(0, 0);
   },
   discard() { if (!doneCount(S.draft) || confirm('Discard this workout?')) { S.draft = null; save(); render(); } },
@@ -528,60 +418,60 @@ const ACT = {
   addworkout() { const n = prompt('Workout name'); if (n && n.trim()) { S.plan.push({ name: n.trim(), items: [] }); save(); render(); } },
   rmworkout(b) { const pi = +b.closest('[data-p]').dataset.p; if (confirm(`Remove ${S.plan[pi].name} from the plan?`)) { S.plan.splice(pi, 1); S.draft = S.draft && doneCount(S.draft) ? S.draft : null; save(); render(); } },
   async export() {
-    const name = `gymlog-backup-${today()}.json`, text = JSON.stringify({ app: 'gymlog', exportedAt: new Date().toISOString(), ...S });
+    const name = `gymlog-backup-${today()}.json`, text = store.backupText();
     let shared = false;
     try {
       const file = new File([text], name, { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); shared = true; }
     } catch (e) { if (e && e.name === 'AbortError') return; }
     if (!shared) download(name, text);
-    writeMeta({ lastBackupAt: Date.now(), sessionsAtBackup: S.sessions.length });
+    store.markBackedUp();
     ui.flashBackup = false; render();
   },
   import() { $('#file').click(); },
   async reset() {
     if (!confirm('Erase every session, body entry and plan change on this device?')) return;
-    if (!confirm(snapsOk ? 'Erase now? You can bring it back from Earlier versions on this page.' : 'This cannot be undone. Erase?')) return;
+    if (!confirm(store.snapsOk ? 'Erase now? You can bring it back from Earlier versions on this page.' : 'This cannot be undone. Erase?')) return;
     await snapshotNow('Before erasing');
-    S = fresh(); ui.flash = null; ui.flashBackup = false; commit(); render();
+    setState(fresh()); ui.flash = null; ui.flashBackup = false; commit(); render();
   },
   async snaprestore(b) {
-    const snap = await Snapshots.get(+b.dataset.id);
-    if (!snap) { alert('That copy is no longer there.'); refreshSnaps(); return; }
+    const snap = await store.getSnapshot(+b.dataset.id);
+    if (!snap) { alert('That copy is no longer there.'); store.refreshSnaps(); return; }
     let obj = null;
     try { obj = JSON.parse(snap.data); } catch (e) { /* reported below */ }
     const r = readBackup(obj);
     if (!r.ok) { alert(r.message === NOT_GYMLOG ? 'That copy can\'t be read, so nothing was changed.' : r.message); return; }
-    if (!ui.recovery && !confirm(`Replace your data with the copy from ${fmtStamp(snap.at)} (${plural(r.state.sessions.length, 'session')})? Your current data is kept under Earlier versions first.`)) return;
+    if (!store.recovery && !confirm(`Replace your data with the copy from ${fmtStamp(snap.at)} (${plural(r.state.sessions.length, 'session')})? Your current data is kept under Earlier versions first.`)) return;
     if (await replaceAll(r.state, 'Before restoring an earlier version')) { render(); toast(`Restored the copy from ${fmtStamp(snap.at)}.` + leftOut(r.dropped)); }
   },
   rescuedl(b) {
-    const k = b.dataset.k, raw = localStorage.getItem(k); if (raw === null) return;
+    const k = b.dataset.k, raw = store.readRescue(k); if (raw === null) return;
     let json = true; try { JSON.parse(raw); } catch (e) { json = false; }
-    download(`gymlog-unreadable-${iso(new Date(Number(k.slice(RESCUE.length))))}.${json ? 'json' : 'txt'}`, raw, json ? 'application/json' : 'text/plain');
+    download(`gymlog-unreadable-${iso(new Date(Number(k.slice(store.RESCUE.length))))}.${json ? 'json' : 'txt'}`, raw, json ? 'application/json' : 'text/plain');
   },
-  rescuerm(b) { if (confirm('Delete this copy of the unreadable data? It can\'t be brought back.')) { localStorage.removeItem(b.dataset.k); render(); } },
+  rescuerm(b) { if (confirm('Delete this copy of the unreadable data? It can\'t be brought back.')) { store.removeRescue(b.dataset.k); render(); } },
   rcreload() {
     const done = () => location.reload();
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(r => r && r.update()).then(done, done);
     else done();
   },
   rcdownload() {
-    const r = ui.recovery; let json = true; try { JSON.parse(r.raw); } catch (e) { json = false; }
+    const r = store.recovery; let json = true; try { JSON.parse(r.raw); } catch (e) { json = false; }
     download(`gymlog-saved-data-${today()}.${json ? 'json' : 'txt'}`, r.raw, json ? 'application/json' : 'text/plain');
   },
-  rckeep() { const st = ui.recovery.repaired; if (!leaveRecovery()) return; S = st; commit(); render(); },
+  rckeep() { const st = store.recovery.repaired; if (!leaveRecovery()) return; setState(st); commit(); render(); },
   rcfresh() {
     if (!confirm('Start with an empty log? The unreadable data stays in the kept copy, which you can download later from Plan → Backup.')) return;
     if (!confirm('Start fresh now?')) return;
     if (!leaveRecovery()) return;
-    S = fresh(); commit(); render();
+    setState(fresh()); commit(); render();
   },
   async install() {
     const e = installEvt; if (!e) return;
     installEvt = null; e.prompt();
     try { await e.userChoice; } catch (err) { /* dismissed */ }
-    checkStorage();
+    store.checkStorage();
   },
   toastact() { const a = toastAction; hideToast(); if (a) a(); },
 };
@@ -601,18 +491,15 @@ function hideToast() { $('#toast').hidden = true; toastAction = null; }
  */
 async function importData(obj) {
   if (GymlogData.fileKind(obj) === 'history') {
-    const h = GymlogData.cleanHistory(obj.sessions, S.sessions.map(s => s.id)), ex = GymlogData.cleanExerciseMap(obj.exercises);
-    if (ui.recovery) { if (!leaveRecovery()) return null; } else await snapshotNow('Before importing');
-    S.sessions.push(...h.sessions);
-    for (const [name, e] of Object.entries(ex.exercises)) if (!S.exercises[name]) S.exercises[name] = e;
-    S.draft = S.draft && doneCount(S.draft) ? S.draft : null;
-    commit();
-    return `Imported ${plural(h.sessions.length, 'session')}.` + leftOut({ ...h.dropped, ...ex.dropped });
+    const h = store.readHistory(obj);
+    if (store.recovery) { if (!leaveRecovery()) return null; } else await snapshotNow('Before importing');
+    store.addHistory(h, doneCount);
+    return `Imported ${plural(h.sessions.length, 'session')}.` + leftOut(h.dropped);
   }
   const r = readBackup(obj);
   if (!r.ok) throw new Error(r.message);
   const n = r.state.sessions.length;
-  if (!ui.recovery && S.sessions.length && !confirm(`Replace everything on this device with the backup (${plural(n, 'session')})? Your current data is kept under Earlier versions first.`)) return null;
+  if (!store.recovery && S.sessions.length && !confirm(`Replace everything on this device with the backup (${plural(n, 'session')})? Your current data is kept under Earlier versions first.`)) return null;
   if (!(await replaceAll(r.state, 'Before restoring a backup'))) return null;
   return `Restored ${plural(n, 'session')}.` + leftOut(r.dropped);
 }
@@ -662,15 +549,10 @@ $('#file').addEventListener('change', async e => {
 window.addEventListener('resize', () => { if (ui.tab === 'progress') render(); });
 
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; const el = $('#storage'); if (el) el.innerHTML = storageHtml(); });
-window.addEventListener('appinstalled', () => { installEvt = null; checkStorage(); });
+window.addEventListener('appinstalled', () => { installEvt = null; store.checkStorage(); });
 
 window.gymlog = { importData, state: () => S, render };     // for debugging from the console
-window.Snapshots = Snapshots;                                // for debugging and the browser tests
+window.Snapshots = store.Snapshots;                                // for debugging and the browser tests
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
-Snapshots.available().then(ok => { snapsOk = ok; return refreshSnaps(); });
-checkStorage();
-if (boot.migratedFrom) {                    // older data: keep a copy before saving it in the new shape
-  holdSaves = true;
-  keepSnapshot('event', 'Before update', boot.migratedFrom).finally(() => { writeMeta({ snapDay: today() }); holdSaves = false; save(); });
-}
+store.start();
 render();
