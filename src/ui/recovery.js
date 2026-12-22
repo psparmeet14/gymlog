@@ -7,6 +7,7 @@ import { commit, setState } from '../store.js';
 import { today } from '../clock.js';
 import { esc, plural, capitalize, download, view, render } from './common.js';
 import { snapsHtml, leaveRecovery } from './backup.js';
+import { reloadWithUpdate } from './update.js';
 
 export function renderRecovery() {
   const r = store.recovery;
@@ -30,11 +31,7 @@ export function renderRecovery() {
 }
 
 export const actions = {
-  rcreload() {
-    const done = () => location.reload();
-    if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(r => r && r.update()).then(done, done);
-    else done();
-  },
+  rcreload() { reloadWithUpdate(); },
   rcdownload() {
     const r = store.recovery; let json = true; try { JSON.parse(r.raw); } catch (e) { json = false; }
     download(`gymlog-saved-data-${today()}.${json ? 'json' : 'txt'}`, r.raw, json ? 'application/json' : 'text/plain');

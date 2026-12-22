@@ -6,10 +6,11 @@ import { S } from './store.js';
 import { render } from './ui/common.js';
 import { importData } from './ui/backup.js';
 import { start } from './ui/app.js';
+import { watchForUpdates } from './ui/update.js';
 
 start();
 /** @type {any} */ (window).gymlog = { importData, state: () => S, render };     // for debugging from the console
 /** @type {any} */ (window).Snapshots = store.Snapshots;                       // for debugging and the browser tests
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+watchForUpdates();
 store.start();
 render();

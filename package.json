@@ -7,8 +7,9 @@
     "test": "npm run typecheck && npm run test:unit && npm run test:browser",
     "test:unit": "node --test --experimental-test-coverage --test-coverage-include='src/core/**' --test-coverage-lines=100 --test-coverage-functions=100 'tests/unit/*.test.mjs'",
     "test:browser": "playwright test",
-    "typecheck": "tsc -p tsconfig.json",
-    "serve": "node tests/server.mjs"
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.sw.json",
+    "serve": "node tests/server.mjs",
+    "build": "node tools/build.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

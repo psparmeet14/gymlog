@@ -1,26 +1,48 @@
-/* Offline support: try the network first (so updates arrive), fall back to the cached copy. */
-const CACHE = 'gymlog-v2';
-const SHELL = ['./', 'index.html', 'styles.css', 'src/main.js', 'src/store.js', 'src/clock.js', 'src/snapshots.js', 'src/core/analysis.js', 'src/core/data.js', 'src/core/dates.js', 'src/core/defaults.js', 'src/core/numbers.js', 'src/core/progression.js', 'src/core/strength.js', 'src/ui/app.js', 'src/ui/backup.js', 'src/ui/charts.js', 'src/ui/common.js', 'src/ui/dialog.js', 'src/ui/history.js', 'src/ui/log.js', 'src/ui/plan.js', 'src/ui/progress.js', 'src/ui/recovery.js', 'src/ui/toast.js', 'src/ui/today.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+// @ts-check
+/// <reference lib="webworker" />
+/* Offline support. Every file the app loads is kept in one cache per version and served from it, so the app opens at once, with or without a network.
+   A new version is downloaded in the background, all of its files together, and waits until the person taps Reload in the "Update ready" notice
+   (or every Gymlog tab is closed). VERSION is filled in from the files' contents when the site is built (tools/build.mjs), so it changes whenever
+   a shipped file does. SHELL must name every file the app loads; tests/unit/shell.test.mjs checks it. */
+const VERSION = 'dev';
+const CACHE = 'gymlog-' + VERSION;
+const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
+  'src/main.js', 'src/store.js', 'src/clock.js', 'src/snapshots.js',
+  'src/core/analysis.js', 'src/core/data.js', 'src/core/dates.js', 'src/core/defaults.js', 'src/core/numbers.js', 'src/core/progression.js', 'src/core/strength.js',
+  'src/ui/app.js', 'src/ui/backup.js', 'src/ui/charts.js', 'src/ui/common.js', 'src/ui/dialog.js', 'src/ui/history.js', 'src/ui/log.js',
+  'src/ui/plan.js', 'src/ui/progress.js', 'src/ui/recovery.js', 'src/ui/toast.js', 'src/ui/today.js', 'src/ui/update.js'];
+const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+sw.addEventListener('install', e => {
+  e.waitUntil((async () => {
+    // The version before this one fetched from the network first, so the page already runs the new files: take over straight away.
+    const fromNetworkFirst = await caches.has('gymlog-v2');
+    try {
+      // All or nothing, and past the browser's HTTP cache, so one version's files are never mixed with another's.
+      await (await caches.open(CACHE)).addAll(SHELL.map(u => new Request(u, { cache: 'reload' })));
+    } catch (err) {
+      await caches.delete(CACHE);
+      throw err;                       // install fails; the current version stays and the browser tries again later
+    }
+    if (fromNetworkFirst) await sw.skipWaiting();
+  })());
 });
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+
+sw.addEventListener('activate', e => {
+  e.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k.startsWith('gymlog-') && k !== CACHE) await caches.delete(k);
+    await sw.clients.claim();          // after the first install, the open page works offline without a reload
+  })());
 });
-self.addEventListener('fetch', e => {
+
+sw.addEventListener('message', e => { if (e.data === 'skipWaiting') sw.skipWaiting(); });
+
+sw.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    try {
-      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 2500);
-      const res = await fetch(req, { signal: ctl.signal });
-      clearTimeout(timer);
-      if (res.ok) cache.put(req, res.clone());
-      return res;
-    } catch (err) {
-      return (await cache.match(req, { ignoreSearch: true })) || (await cache.match('index.html')) || Response.error();
-    }
+    const hit = (await cache.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await cache.match('./') : undefined);
+    return hit || fetch(req);
   })());
 });
