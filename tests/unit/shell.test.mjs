@@ -22,8 +22,9 @@ function loadedFiles() {
   while (queue.length) {
     const file = queue.shift();
     const code = read(file).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');      // JSDoc `import('…')` types aren't loads
-    for (const [, ref] of code.matchAll(/(?:\bimport\s*(?:[\w*{}\s,]+\s*from\s*)?|\bimport\s*\(\s*)'([^']+)'/g)) {
-      const f = resolveFrom(file, ref);
+    // import … from '…', import '…', export … from '…' and import('…')
+    for (const [, a, b] of code.matchAll(/\b(?:import|export)\s+(?:[^'";]*?\bfrom\s*)?'([^']+)'|\bimport\s*\(\s*'([^']+)'/g)) {
+      const f = resolveFrom(file, a || b);
       if (!found.has(f)) { found.add(f); queue.push(f); }
     }
   }
