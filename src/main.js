@@ -1,5 +1,6 @@
-'use strict';
 /* Gymlog: local-first workout log. All data stays in this browser (localStorage); nothing is sent anywhere. */
+import * as GymlogData from './core/data.js';
+import { Snapshots } from './snapshots.js';
 
 const KEY = 'gymlog.v1';              // the data itself (the name is fixed; the data's version is inside it)
 const META_KEY = 'gymlog.meta';       // backup and snapshot bookkeeping; never part of a backup
@@ -826,6 +827,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal
 window.addEventListener('appinstalled', () => { installEvt = null; checkStorage(); });
 
 window.gymlog = { importData, state: () => S, render };     // for debugging from the console
+window.Snapshots = Snapshots;                                // for debugging and the browser tests
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 Snapshots.available().then(ok => { snapsOk = ok; return refreshSnaps(); });
 checkStorage();

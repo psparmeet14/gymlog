@@ -1,9 +1,8 @@
-'use strict';
 /* Earlier versions of the data, kept in IndexedDB (more room than localStorage).
    Two kinds: 'auto' (one a day, newest 10 kept) and 'event' (before a restore, erase, import or update; newest 5 kept).
    Every call resolves even when IndexedDB is missing or fails: snapshots are a safety net, never a reason for the app to stop. */
 
-const Snapshots = (() => {
+export const Snapshots = (() => {
   const DB = 'gymlog', STORE = 'snapshots', KEEP = { auto: 10, event: 5 };
   let dbp = null;
 
