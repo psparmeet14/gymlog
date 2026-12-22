@@ -8,6 +8,7 @@
     "serve": "node tests/server.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0"
+    "@playwright/test": "1.63.0",
+    "typescript": "7.0.2"
   }
 }

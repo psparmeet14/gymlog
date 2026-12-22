@@ -1,16 +1,24 @@
+// @ts-check
 /* What to do today: targets for each exercise and the next workout in the rotation. */
 import { dayDiff } from './dates.js';
 import { num, clamp, roundTo } from './numbers.js';
 import { exInfo } from './strength.js';
 import { lastDate } from './analysis.js';
+/** @import { PlanItem, Workout, Session, Draft, DraftItem, Exercise } from './data.js' */
+/** @import { ExInfo, ExHistory } from './strength.js' */
+/** @import { Index } from './analysis.js' */
+/**
+ * @typedef {{ w: number|null, reps: number[], note: string }} Target  Weight for every set (null: the person picks), reps per set, and why.
+ * @typedef {{ exercises: Record<string, Exercise>, index: Index, today: string }} DraftContext  What building today's workout needs.
+ */
 
 /**
  * Today's target for one exercise: straight sets, add reps until the top of the range, then add weight.
- * @param item the plan item: { sets, min, max }
- * @param info from exInfo(): { type, inc }
- * @param history this exercise's sessions, oldest first: [{ date, sets: [[w, r], …] }]
- * @param daysOff days since the last session of any exercise
- * @returns {{ w: number|null, reps: number[], note: string }}
+ * @param {{ sets: number, min: number, max: number }} item  sets and rep range from the plan
+ * @param {{ type: ExInfo['type'], inc: number }} info  from exInfo()
+ * @param {ExHistory[]} history  this exercise's sessions, oldest first
+ * @param {number} [daysOff]  days since the last session of any exercise
+ * @returns {Target}
  */
 export function targetFor(item, info, history, daysOff = 0) {
   const hist = history, n = item.sets, lo = item.min, hi = item.max, inc = info.inc;
@@ -41,25 +49,32 @@ export function targetFor(item, info, history, daysOff = 0) {
   return { w: W, reps, note };
 }
 
-/** Days since the last logged session, 0 when there is none. */
+/** Days since the last logged session, 0 when there is none. @param {Index} index @param {string} today */
 export const daysOff = (index, today) => { const l = lastDate(index); return l ? dayDiff(l, today) : 0; };
 
 /**
  * One exercise of today's workout, with its sets filled in from the target.
- * @param ctx { exercises, index, today }: the log's exercises, indexSessions() of its sessions, and today's date
+ * @param {{ ex: string, sets: number, min: number, max: number }} it
+ * @param {DraftContext} ctx
+ * @returns {DraftItem}
  */
 export function draftItem(it, ctx) {
   const t = targetFor(it, exInfo(ctx.exercises, it.ex), ctx.index.byEx[it.ex] || [], daysOff(ctx.index, ctx.today));
   return { ex: it.ex, min: it.min, max: it.max, note: t.note, sets: t.reps.map(r => ({ w: t.w, r, done: false })) };
 }
-/** Index of the workout after the last one logged that is still in the plan; 0 when none is. */
+/**
+ * Index of the workout after the last one logged that is still in the plan; 0 when none is.
+ * @param {Workout[]} plan
+ * @param {Session[]} sorted  sessions, oldest first
+ */
 export function nextPlan(plan, sorted) {
   const names = plan.map(p => p.name), ss = sorted;
   for (let i = ss.length - 1; i >= 0; i--) { const k = names.indexOf(ss[i].name); if (k >= 0) return (k + 1) % names.length; }
   return 0;
 }
-/** Today's workout from one workout of the plan. */
+/** Today's workout from one workout of the plan. @param {Workout} workout @param {DraftContext} ctx @returns {Draft} */
 export const makeDraft = (workout, ctx) => ({ made: ctx.today, date: ctx.today, name: workout.name, items: workout.items.map(it => draftItem(it, ctx)) });
+/** Sets ticked so far. @param {Draft} d */
 export const doneCount = d => d.items.reduce((a, it) => a + it.sets.filter(s => s.done).length, 0);
-/** A workout made on an earlier day with nothing ticked, not an edit and not dated by hand: replaced by a fresh one. */
+/** A workout made on an earlier day with nothing ticked, not an edit and not dated by hand: replaced by a fresh one. @param {Draft} d @param {string} today */
 export const isStaleDraft = (d, today) => !d.editId && !d.dateSet && d.made !== today && !doneCount(d);

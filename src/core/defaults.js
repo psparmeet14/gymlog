@@ -1,13 +1,17 @@
+// @ts-check
 /* The starting plan, exercises and settings, and the numbers the advice is built on. */
 import { VERSION } from './data.js';
 import { clone } from './numbers.js';
+/** @import { State, PlanItem, Workout, ExerciseType } from './data.js' */
 
 /** Smallest weight step by how an exercise is logged. */
+/** @type {Record<ExerciseType, number>} */
 export const INC = { barbell: 2.5, kg: 2.5, plates: 1, bw: 2.5, time: 0 };
 export const SET_TARGET = 10;   // hard sets per muscle per week
 /** Muscles shown in the hard-sets card; the first five are checked for low volume. */
 export const VOLUME_ROWS = ['Chest', 'Back', 'Shoulders', 'Quads', 'Hamstrings & glutes', 'Biceps', 'Triceps'];
 
+/** @type {Record<string, [string, ExerciseType]>} */
 export const DEFAULT_EX = {
   'Barbell bench press': ['Chest', 'barbell'], 'Incline DB press': ['Chest', 'kg'], 'DB bench press': ['Chest', 'kg'],
   'Seated machine row': ['Back', 'plates'], 'Pull-ups': ['Back', 'bw'], 'One-arm DB row': ['Back', 'kg'],
@@ -18,9 +22,10 @@ export const DEFAULT_EX = {
   'Standing calf raise': ['Calves', 'plates'], 'Seated calf raise': ['Calves', 'kg'],
   'Hanging knee raise': ['Abs', 'bw'], 'Crunches': ['Abs', 'bw'], 'Plank': ['Abs', 'time'],
 };
-/** One exercise in a workout of the plan. */
+/** One exercise in a workout of the plan. @param {string} ex @param {number} sets @param {number} min @param {number} max @returns {PlanItem} */
 export const planItem = (ex, sets, min, max) => ({ ex, sets, min, max });
 const P = planItem;
+/** @type {Workout[]} */
 export const DEFAULT_PLAN = [
   { name: 'Upper body 1', items: [P('Barbell bench press', 3, 6, 10), P('Seated machine row', 3, 8, 12), P('Incline DB press', 3, 8, 12), P('Lateral raise', 3, 10, 15), P('Barbell curl', 3, 8, 12), P('Hanging knee raise', 2, 8, 15)] },
   { name: 'Lower body 1', items: [P('Back squat', 3, 6, 10), P('Leg curl', 3, 8, 12), P('Bulgarian split squat', 2, 8, 12), P('Standing calf raise', 3, 10, 15), P('Plank', 2, 45, 90)] },
@@ -29,7 +34,7 @@ export const DEFAULT_PLAN = [
 ];
 export const DEFAULT_KEY = ['Barbell bench press', 'Back squat', 'Deadlift', 'Seated DB press', 'Pull-ups'];
 
-/** A new, empty log with the default plan. */
+/** A new, empty log with the default plan. @returns {State} */
 export function fresh() {
   const exercises = {};
   for (const [n, [muscle, type]] of Object.entries(DEFAULT_EX)) exercises[n] = { muscle, type };

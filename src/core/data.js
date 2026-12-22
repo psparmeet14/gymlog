@@ -1,5 +1,24 @@
+// @ts-check
 /* Gymlog data rules: validation and migration of saved data. Pure functions: no page, no storage, no clock.
    Used by startup, backup restore, snapshot restore and history import, so every way data enters the app is checked the same way. */
+
+/**
+ * The saved data. Everything is stored under one localStorage key; see CLAUDE.md for the rules.
+ * @typedef {'barbell'|'kg'|'plates'|'bw'|'time'} ExerciseType  How an exercise is logged.
+ * @typedef {{ muscle: string, type: ExerciseType, inc?: number }} Exercise  `inc` replaces the usual weight step.
+ * @typedef {[number, number, ...any[]]} LoggedSet  [weight, reps]. Barbell: kg per side. Timed: reps holds seconds. Bodyweight: added kg.
+ * @typedef {{ ex: string, sets: LoggedSet[], raw?: string, est?: boolean }} Entry  One exercise in a session. `raw`: the text it was imported from.
+ * @typedef {{ id: string, date: string, name: string, entries: Entry[], approx?: boolean }} Session  `date` is a local 'YYYY-MM-DD'.
+ * @typedef {{ ex: string, sets: number, min: number, max: number }} PlanItem  One exercise of a workout: sets and the rep range.
+ * @typedef {{ name: string, items: PlanItem[] }} Workout
+ * @typedef {{ date: string, weight: number|null, waist: number|null, protein: boolean }} BodyEntry
+ * @typedef {{ bar: number, target: number, protein: number, key: string[] }} Settings  Bar weight, sessions a week, protein grams, key lifts.
+ * @typedef {{ w: number|null, r: number|null, done: boolean }} DraftSet
+ * @typedef {{ ex: string, min: number, max: number, note: string, sets: DraftSet[] }} DraftItem
+ * @typedef {{ made: string, date: string, name: string, items: DraftItem[], editId?: string, dateSet?: boolean }} Draft  The workout in progress.
+ * @typedef {{ v: number, settings: Settings, exercises: Record<string, Exercise>, plan: Workout[], sessions: Session[], body: BodyEntry[], draft: Draft|null }} State
+ * @typedef {Record<string, number>} Dropped  Records left out, counted by kind ('sessions', 'sets', …).
+ */
 
 const VERSION = 1;                       // version of the saved data this code writes
 const MUSCLES = ['Chest', 'Back', 'Shoulders', 'Quads', 'Hamstrings & glutes', 'Biceps', 'Triceps', 'Calves', 'Abs', 'Other'];
@@ -10,6 +29,7 @@ const MIGRATIONS = {
 };
 
 const isObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+/** @param {any} s  true for a real local calendar day as 'YYYY-MM-DD'. */
 const isDate = s => {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const [y, m, d] = s.split('-').map(Number), t = new Date(y, m - 1, d);
@@ -21,10 +41,19 @@ const okNum = (x, min = 0) => { const n = toNum(x); return Number.isFinite(n) &&
 const okInt = (x, min = 1) => { const n = toNum(x); return Number.isInteger(n) && n >= min ? n : null; };
 const okStr = x => typeof x === 'string' && x.trim() !== '' ? x : typeof x === 'number' && Number.isFinite(x) ? String(x) : null;
 
-/** Version of a parsed object, or null if it doesn't carry a usable one. */
+/**
+ * Version of a parsed object, or null if it doesn't carry a usable one.
+ * @param {any} obj
+ * @returns {number|null}
+ */
 const versionOf = obj => isObj(obj) && Number.isInteger(obj.v) && obj.v >= 1 ? obj.v : null;
 
-/** Upgrades data to the current version. Throws if no path exists. Never called on newer data. */
+/**
+ * Upgrades data to the current version. Throws if no path exists. Never called on newer data.
+ * @param {any} obj
+ * @param {Record<number, (s: any) => any>} [table]
+ * @param {number} [target]
+ */
 function migrate(obj, table = MIGRATIONS, target = VERSION) {
   let s = obj;
   while (s.v < target) {
@@ -132,12 +161,15 @@ function cleanDraft(d) {
  * Checks a whole saved state and repairs what it safely can.
  * Missing parts are filled from `defaults` (a fresh state); records that can't be used are left out and counted.
  * Fields the app doesn't know are kept, and key order is preserved, so clean data comes back unchanged.
- * @returns {{ ok: true, state: object, dropped: Record<string, number> } | { ok: false, reason: string }}
+ * @param {any} obj
+ * @param {State} defaults
+ * @returns {{ ok: true, state: State, dropped: Dropped, reason?: undefined } | { ok: false, reason: string, state?: undefined, dropped?: undefined }}
  */
 function normalize(obj, defaults) {
   if (!isObj(obj)) return { ok: false, reason: 'not an object' };
   if (versionOf(obj) !== VERSION) return { ok: false, reason: 'wrong version' };
   if (!Array.isArray(obj.sessions)) return { ok: false, reason: 'no sessions list' };
+  /** @type {Dropped} */
   const dropped = {}, drop = k => { dropped[k] = (dropped[k] || 0) + 1; };
   const { app, exportedAt, ...rest } = obj;           // backup-file labels, not app data
   void app; void exportedAt;
@@ -159,19 +191,32 @@ function normalize(obj, defaults) {
 /**
  * Sessions from a history file. Sessions whose id is already in `existingIds` are skipped, so importing the same file twice adds nothing.
  * The rest are cleaned and given ids that don't clash.
+ * @param {any} list
+ * @param {string[]} existingIds
+ * @returns {{ sessions: Session[], dropped: Dropped, skipped: number }}
  */
 function cleanHistory(list, existingIds) {
+  /** @type {Dropped} */
   const dropped = {}, drop = k => { dropped[k] = (dropped[k] || 0) + 1; }, have = new Set(existingIds);
   const incoming = (Array.isArray(list) ? list : []).filter(s => !(isObj(s) && okStr(s.id) !== null && have.has(okStr(s.id))));
   return { sessions: cleanSessions(incoming, drop, have), dropped, skipped: (Array.isArray(list) ? list.length : 0) - incoming.length };
 }
-/** Exercise definitions from a history file. */
+/**
+ * Exercise definitions from a history file.
+ * @param {any} obj
+ * @returns {{ exercises: Record<string, Exercise>, dropped: Dropped }}
+ */
 function cleanExerciseMap(obj) {
+  /** @type {Dropped} */
   const dropped = {}, drop = k => { dropped[k] = (dropped[k] || 0) + 1; };
   return { exercises: isObj(obj) ? cleanExercises(obj, drop) : {}, dropped };
 }
 
-/** What kind of file this is: 'backup', 'history', 'newer' (a backup from a newer version) or null. */
+/**
+ * What kind of file this is: 'backup', 'history', 'newer' (a backup from a newer version) or null.
+ * @param {any} obj
+ * @returns {'backup'|'history'|'newer'|null}
+ */
 function fileKind(obj) {
   if (!isObj(obj)) return null;
   if (obj.format === 'gymlog-history' && Array.isArray(obj.sessions)) return 'history';
@@ -183,8 +228,12 @@ function fileKind(obj) {
 
 const NOUNS = { sessions: ['session', 'sessions'], entries: ['exercise entry', 'exercise entries'], sets: ['set', 'sets'], body: ['body entry', 'body entries'],
   workouts: ['workout', 'workouts'], planItems: ['plan exercise', 'plan exercises'], exercises: ['exercise', 'exercises'], draft: ['workout in progress', 'workout in progress'] };
+/** @param {Dropped} [dropped] */
 const droppedCount = dropped => Object.values(dropped || {}).reduce((a, n) => a + n, 0);
-/** "2 sessions and 1 set", for messages. */
+/**
+ * "2 sessions and 1 set", for messages.
+ * @param {Dropped} [dropped]
+ */
 function describeDropped(dropped) {
   const d = dropped || {}, order = [...Object.keys(NOUNS), ...Object.keys(d).filter(k => !NOUNS[k])];        // biggest things first
   const parts = order.filter(k => d[k] > 0).map(k => k === 'draft' ? 'the workout in progress' : `${d[k]} ${NOUNS[k] ? NOUNS[k][d[k] === 1 ? 0 : 1] : k}`);
