@@ -1,61 +1,28 @@
 /* Gymlog: local-first workout log. All data stays in this browser (localStorage); nothing is sent anywhere. */
 import * as GymlogData from './core/data.js';
 import { Snapshots } from './snapshots.js';
+import { MON, pad, iso, toDate, dayDiff, addDays, formatDay } from './core/dates.js';
+import { num, clamp } from './core/numbers.js';
+import { SET_TARGET, VOLUME_ROWS, planItem as P, fresh } from './core/defaults.js';
+import { exInfo as exerciseInfo, bestSet as bestSetOf, series as seriesOf, fmtVal, valLabel, fmtLoad as fmtLoadOf, fmtSets } from './core/strength.js';
+import { draftItem, nextPlan as nextWorkout, makeDraft as makeDraftOf, doneCount, isStaleDraft } from './core/progression.js';
+import { indexSessions, lastDate as lastDay, weekCounts as weekCountsOf, hardSets as hardSetsOf, trend, bodyStats as bodyStatsOf, insights as insightsOf } from './core/analysis.js';
 
 const KEY = 'gymlog.v1';              // the data itself (the name is fixed; the data's version is inside it)
 const META_KEY = 'gymlog.meta';       // backup and snapshot bookkeeping; never part of a backup
 const RESCUE = 'gymlog.rescue.';      // + time: saved text the app couldn't use, kept untouched
 const RESCUE_KEEP = 3;
 const MUSCLES = GymlogData.MUSCLES;
-const VOLUME_ROWS = ['Chest', 'Back', 'Shoulders', 'Quads', 'Hamstrings & glutes', 'Biceps', 'Triceps'];
 const UNIT = { barbell: 'kg per side', kg: 'kg', plates: 'plates', bw: 'added kg', time: '' };
-const INC = { barbell: 2.5, kg: 2.5, plates: 1, bw: 2.5, time: 0 };
 const TYPE_LABEL = { barbell: 'Barbell (kg per side)', kg: 'Dumbbell / machine (kg)', plates: 'Stack (plates)', bw: 'Bodyweight', time: 'Timed (seconds)' };
-const SET_TARGET = 10;   // hard sets per muscle per week
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-const DEFAULT_EX = {
-  'Barbell bench press': ['Chest', 'barbell'], 'Incline DB press': ['Chest', 'kg'], 'DB bench press': ['Chest', 'kg'],
-  'Seated machine row': ['Back', 'plates'], 'Pull-ups': ['Back', 'bw'], 'One-arm DB row': ['Back', 'kg'],
-  'Seated DB press': ['Shoulders', 'kg'], 'Lateral raise': ['Shoulders', 'kg'], 'Face pulls': ['Shoulders', 'plates'],
-  'Back squat': ['Quads', 'barbell'], 'Bulgarian split squat': ['Quads', 'kg'], 'Leg press': ['Quads', 'kg'], 'Leg extension': ['Quads', 'plates'],
-  'Deadlift': ['Hamstrings & glutes', 'barbell'], 'Leg curl': ['Hamstrings & glutes', 'plates'],
-  'Barbell curl': ['Biceps', 'kg'], 'Triceps pushdown': ['Triceps', 'plates'],
-  'Standing calf raise': ['Calves', 'plates'], 'Seated calf raise': ['Calves', 'kg'],
-  'Hanging knee raise': ['Abs', 'bw'], 'Crunches': ['Abs', 'bw'], 'Plank': ['Abs', 'time'],
-};
-const P = (ex, sets, min, max) => ({ ex, sets, min, max });
-const DEFAULT_PLAN = [
-  { name: 'Upper body 1', items: [P('Barbell bench press', 3, 6, 10), P('Seated machine row', 3, 8, 12), P('Incline DB press', 3, 8, 12), P('Lateral raise', 3, 10, 15), P('Barbell curl', 3, 8, 12), P('Hanging knee raise', 2, 8, 15)] },
-  { name: 'Lower body 1', items: [P('Back squat', 3, 6, 10), P('Leg curl', 3, 8, 12), P('Bulgarian split squat', 2, 8, 12), P('Standing calf raise', 3, 10, 15), P('Plank', 2, 45, 90)] },
-  { name: 'Upper body 2', items: [P('Seated DB press', 3, 6, 10), P('Pull-ups', 3, 5, 10), P('DB bench press', 3, 8, 12), P('One-arm DB row', 3, 8, 12), P('Triceps pushdown', 3, 10, 15), P('Face pulls', 2, 12, 15)] },
-  { name: 'Lower body 2', items: [P('Deadlift', 3, 5, 8), P('Leg press', 3, 8, 12), P('Leg extension', 3, 10, 15), P('Leg curl', 2, 10, 15), P('Seated calf raise', 3, 10, 15), P('Crunches', 2, 12, 20)] },
-];
-const DEFAULT_KEY = ['Barbell bench press', 'Back squat', 'Deadlift', 'Seated DB press', 'Pull-ups'];
 
 /* ---------- helpers ---------- */
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const pad = n => String(n).padStart(2, '0');
-const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const today = () => iso(new Date());
-const toDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-const dayDiff = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
-const addDays = (s, n) => { const d = toDate(s); d.setDate(d.getDate() + n); return iso(d); };
-const weekStart = s => addDays(s, -((toDate(s).getDay() + 6) % 7));
-const fmtDate = (s, year) => { const d = toDate(s); return `${d.getDate()} ${MON[d.getMonth()]}` + (year || d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : ''); };
-const num = x => +(+x).toFixed(2);
-const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
-const roundTo = (x, inc) => inc > 0 ? num(Math.round(x / inc) * inc) : num(x);
-const clone = o => JSON.parse(JSON.stringify(o));
+const fmtDate = (s, year) => formatDay(s, new Date().getFullYear(), year);
 
 /* ---------- state ---------- */
-function fresh() {
-  const exercises = {};
-  for (const [n, [muscle, type]] of Object.entries(DEFAULT_EX)) exercises[n] = { muscle, type };
-  return { v: GymlogData.VERSION, settings: { bar: 20, target: 4, protein: 130, key: [...DEFAULT_KEY] }, exercises, plan: clone(DEFAULT_PLAN), sessions: [], body: [], draft: null };
-}
-
 /* Bookkeeping kept beside the data: last backup, last daily snapshot, last reminder. */
 function readMeta() { try { const m = JSON.parse(localStorage.getItem(META_KEY)); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } }
 function writeMeta(patch) { try { localStorage.setItem(META_KEY, JSON.stringify({ ...readMeta(), ...patch })); } catch (e) { /* not worth stopping for */ } }
@@ -213,156 +180,27 @@ function storageHtml() {
   return `<span class="small ${storageState === 'at-risk' ? 'warn' : 'ink2'}">${text}</span>${installEvt ? '<button class="link" data-act="install">Install app</button>' : ''}`;
 }
 
-function exInfo(name) {
-  const e = S.exercises[name] || { muscle: 'Other', type: 'kg' };
-  return { muscle: e.muscle, type: e.type, inc: e.inc != null ? e.inc : INC[e.type] };
-}
-function idx() {
-  if (_idx) return _idx;
-  const byEx = {}, sorted = [...S.sessions].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
-  for (const s of sorted) for (const e of s.entries) if (e.sets.length) (byEx[e.ex] = byEx[e.ex] || []).push({ date: s.date, sets: e.sets, est: e.est });
-  return _idx = { byEx, sorted, dates: [...new Set(sorted.map(s => s.date))] };
-}
-const lastDate = () => { const d = idx().dates; return d.length ? d[d.length - 1] : null; };
-
-/* ---------- strength maths ---------- */
-function score(info, w, r) {           // one number per set: est. 1-rep max (Epley), or reps / seconds
-  if (info.type === 'time' || info.type === 'bw') return r;
-  const load = info.type === 'barbell' ? 2 * w + S.settings.bar : w;
-  return load > 0 ? load * (1 + Math.min(r, 12) / 30) : 0;
-}
-function bestSet(info, sets) {
-  let b = null;
-  for (const [w, r] of sets) { const v = score(info, w, r); if (v > 0 && (!b || v > b.v)) b = { v, w, r }; }
-  return b;
-}
-function series(name) {
-  const info = exInfo(name), out = [];
-  for (const h of idx().byEx[name] || []) { const b = bestSet(info, h.sets); if (b) out.push({ date: h.date, est: h.est, ...b }); }
-  return out;
-}
-const fmtVal = (info, v) => info.type === 'time' ? `${Math.round(v)} s` : info.type === 'bw' ? `${num(v)} reps` : info.type === 'plates' ? `${v.toFixed(1)} pl` : `${Math.round(v)} kg`;
-const valLabel = info => info.type === 'time' ? 'best hold' : info.type === 'bw' ? 'best set' : 'est. 1-rep max';
-function fmtLoad(info, w, r) {
-  if (info.type === 'time') return `${r} s`;
-  if (info.type === 'bw') return `${r} reps` + (w > 0 ? ` +${w} kg` : '');
-  if (info.type === 'barbell') return `${num(2 * w + S.settings.bar)} kg × ${r}`;
-  return `${w} ${info.type === 'plates' ? 'plates' : 'kg'} × ${r}`;
-}
-const fmtSets = (info, sets) => sets.map(([w, r]) => info.type === 'time' ? `${r}s` : w > 0 ? `${w}×${r}` : `${r}`).join(', ');
-
-/* What to do today for one exercise: straight sets, add reps until the top of the range, then add weight. */
-function targetFor(name, item) {
-  const info = exInfo(name), hist = idx().byEx[name] || [], n = item.sets, lo = item.min, hi = item.max, inc = info.inc;
-  const noLoad = info.type === 'bw' || info.type === 'time';
-  if (!hist.length) return { w: noLoad ? 0 : null, reps: Array(n).fill(lo), note: noLoad ? 'First time.' : `First time: pick a weight you could do ${hi} times.` };
-  const last = hist[hist.length - 1];
-  const ws = [...new Set(last.sets.map(s => s[0]))].sort((a, b) => b - a);
-  const at = w => last.sets.filter(s => s[0] === w).map(s => s[1]);
-  let W = ws[0], reps, note, r = at(W);
-  if (r.length >= n) {                                   // straight sets last time
-    r = r.slice(0, n);
-    if (r.every(x => x >= hi)) {
-      if (inc > 0) { W = num(W + inc); reps = Array(n).fill(lo); note = `Every set reached ${hi}. Weight goes up.`; }
-      else { reps = r; note = 'Top of the range. Make it harder.'; }
-    } else {
-      const i = r.findIndex(x => x < hi);
-      reps = r.map((x, j) => j === i ? x + 1 : x);
-      note = 'Same weight, one more rep.';
-    }
-  } else {                                               // ramped last time: heaviest weight done for at least `lo`
-    const ok = ws.find(w => Math.max(...at(w)) >= lo);
-    if (ok !== undefined) { W = ok; const m = clamp(Math.max(...at(ok)), lo, hi); reps = Array.from({ length: n }, (_, i) => Math.max(lo, m - i)); }
-    else { W = roundTo(ws[0] * 0.9, inc); reps = Array(n).fill(lo); }
-    note = noLoad ? 'Same reps or better on every set.' : 'Same weight on every set from now on.';
-  }
-  const gap = lastDate() ? dayDiff(lastDate(), today()) : 0;
-  if (gap > 14 && !noLoad && W > 0) { W = roundTo(W * 0.9, inc); reps = Array(n).fill(lo); note = `Back after ${gap} days: about 90% to start.`; }
-  return { w: W, reps, note };
-}
-
-/* ---------- draft (today's workout) ---------- */
-function mkItem(it) {
-  const t = targetFor(it.ex, it);
-  return { ex: it.ex, min: it.min, max: it.max, note: t.note, sets: t.reps.map(r => ({ w: t.w, r, done: false })) };
-}
-function nextPlan() {
-  const names = S.plan.map(p => p.name), ss = idx().sorted;
-  for (let i = ss.length - 1; i >= 0; i--) { const k = names.indexOf(ss[i].name); if (k >= 0) return (k + 1) % names.length; }
-  return 0;
-}
-const makeDraft = pi => ({ made: today(), date: today(), name: S.plan[pi].name, items: S.plan[pi].items.map(mkItem) });
-const doneCount = d => d.items.reduce((a, it) => a + it.sets.filter(s => s.done).length, 0);
+/* ---------- the log, through the pure functions in src/core ---------- */
+const exInfo = name => exerciseInfo(S.exercises, name);
+function idx() { return _idx || (_idx = indexSessions(S.sessions)); }
+const lastDate = () => lastDay(idx());
+const bestSet = (info, sets) => bestSetOf(info, sets, S.settings.bar);
+const series = name => seriesOf(idx().byEx[name] || [], exInfo(name), S.settings.bar);
+const fmtLoad = (info, w, r) => fmtLoadOf(info, w, r, S.settings.bar);
+const draftCtx = () => ({ exercises: S.exercises, index: idx(), today: today() });
+const mkItem = it => draftItem(it, draftCtx());
+const nextPlan = () => nextWorkout(S.plan, idx().sorted);
+const makeDraft = pi => makeDraftOf(S.plan[pi], draftCtx());
 function getDraft() {
   let d = S.draft;
-  if (d && !d.editId && !d.dateSet && d.made !== today() && !doneCount(d)) d = null;
+  if (d && isStaleDraft(d, today())) d = null;
   if (!d && S.plan.length) { d = S.draft = makeDraft(nextPlan()); save(); }
   return d;
 }
-
-/* ---------- analysis ---------- */
-function weekCounts(n) {                // sessions per week, oldest first, last = this week
-  const start = weekStart(today()), out = [];
-  for (let i = n - 1; i >= 0; i--) { const a = addDays(start, -7 * i), b = addDays(a, 6); out.push({ start: a, n: idx().dates.filter(d => d >= a && d <= b).length }); }
-  return out;
-}
-function hardSets(from, to) {           // sets within 10% of the day's top weight for that exercise, per muscle
-  const out = {};
-  for (const s of S.sessions) {
-    if (s.date < from || s.date > to) continue;
-    for (const e of s.entries) {
-      if (!e.sets.length) continue;
-      const top = Math.max(...e.sets.map(x => x[0]));
-      const k = e.sets.filter(x => top <= 0 || x[0] >= 0.9 * top).length, m = exInfo(e.ex).muscle;
-      out[m] = (out[m] || 0) + k;
-    }
-  }
-  return out;
-}
-function trend(pts) {                   // % change vs the session closest to 8 weeks before the latest
-  if (pts.length < 2) return null;
-  const last = pts[pts.length - 1], cut = addDays(last.date, -42);
-  const prev = pts.filter(p => p.date <= cut && dayDiff(p.date, last.date) <= 150).pop();
-  return prev ? (last.v / prev.v - 1) * 100 : null;
-}
-function stalled(pts) {
-  if (pts.length < 4) return false;
-  const a = pts[pts.length - 4], b = pts[pts.length - 1];
-  return dayDiff(a.date, b.date) <= 75 && b.v <= a.v * 1.005;
-}
-function bodyStats() {
-  const b = [...S.body].sort((x, y) => x.date < y.date ? -1 : 1), t = today();
-  const pick = f => b.filter(x => x[f] != null);
-  const change = f => {
-    const v = pick(f); if (v.length < 2) return null;
-    const last = v[v.length - 1], prev = v.filter(x => dayDiff(x.date, last.date) >= 21).pop();
-    return prev ? num(last[f] - prev[f]) : null;
-  };
-  const w = pick('weight'), wa = pick('waist');
-  const week = b.filter(x => dayDiff(x.date, t) < 7);
-  return { weight: w.length ? w[w.length - 1].weight : null, waist: wa.length ? wa[wa.length - 1].waist : null, dW: change('weight'), dWaist: change('waist'),
-    protein: week.filter(x => x.protein).length, last: b.length ? b[b.length - 1].date : null, weights: w };
-}
-function insights() {
-  const out = [], t = today(), last = lastDate();
-  if (!last) return [{ t: 'Bring in your history', d: 'Plan → Backup → Import, then pick history.json. Or just start today\'s workout.' }];
-  const gap = dayDiff(last, t);
-  if (gap >= 6) out.push({ t: `${gap} days since your last session`, d: gap > 14 ? 'Go today. Start at about 90% and build back within two weeks, with no retraining block.' : 'Go today. Missing one more week costs more than a light session.' });
-  const wk = weekCounts(5).slice(0, 4), avg = wk.reduce((a, w) => a + w.n, 0) / 4;
-  if (avg < 3) out.push({ t: `${avg.toFixed(1)} sessions a week over the last 4 full weeks`, d: `Three is the floor for progress; ${S.settings.target} is the plan.` });
-  const sets = hardSets(addDays(t, -27), t);
-  const low = VOLUME_ROWS.slice(0, 5).map(m => [m, (sets[m] || 0) / 4]).filter(x => x[1] < 8).sort((a, b) => a[1] - b[1]);
-  if (low.length) out.push({ t: `Low volume: ${low.slice(0, 3).map(x => `${x[0].toLowerCase()} ${x[1].toFixed(0)}`).join(', ')} hard sets a week`, d: `Aim for ${SET_TARGET} or more per muscle. Doing every planned set gets you there.` });
-  for (const name of S.settings.key) {
-    const pts = series(name);
-    if (stalled(pts) && dayDiff(pts[pts.length - 1].date, t) < 30) { out.push({ t: `No progress on ${name.toLowerCase()} in 4 sessions`, d: 'Keep the weight and win one more rep. If that fails twice, check protein and sleep before changing the plan.' }); break; }
-  }
-  const b = bodyStats();
-  if (!b.last || dayDiff(b.last, t) > 8) out.push({ t: 'Log weight and waist this week', d: 'Same morning each week. Waist at the navel is your abs gauge.' });
-  else if (b.protein < 5) out.push({ t: `Protein target hit ${b.protein} of the last 7 days`, d: `${S.settings.protein} g a day is the biggest lever you have not pulled yet.` });
-  if (!out.length) out.push({ t: 'On track', d: 'Keep adding reps, then weight.' });
-  return out.slice(0, 3);
-}
+const weekCounts = n => weekCountsOf(idx().dates, today(), n);
+const hardSets = (from, to) => hardSetsOf(S.sessions, S.exercises, from, to);
+const bodyStats = () => bodyStatsOf(S.body, today());
+const insights = () => insightsOf(S, idx(), today());
 
 /* ---------- charts ---------- */
 let detailPts = [];
