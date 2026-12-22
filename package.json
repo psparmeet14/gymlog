@@ -9,10 +9,12 @@
     "test:browser": "playwright test",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.sw.json",
     "serve": "node tests/server.mjs",
-    "build": "node tools/build.mjs"
+    "build": "node tools/build.mjs",
+    "format": "prettier --write ."
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
+    "prettier": "3.10.2",
     "typescript": "7.0.2"
   }
 }
