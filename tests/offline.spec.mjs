@@ -87,6 +87,44 @@ test('until Reload is tapped, the page keeps running the version it started with
   await expect(page.locator('#toast')).toContainText('Update ready');
 });
 
+test('Reload works in every open tab, also after another tab has switched to the new version', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await controlled(page);
+  const other = await context.newPage();
+  await other.goto('/');
+  await controlled(other);
+  await shipNewVersion(context);
+  await checkForUpdate(page);
+  await expect(other.locator('#toast')).toContainText('Update ready');
+
+  await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Reload' }).click()]);
+  await expect.poll(() => cacheNames(page)).toEqual(['gymlog-next']);
+  await expect(other.locator('#toast')).toContainText('Update ready'); // this tab still runs the old version
+  await Promise.all([other.waitForEvent('load'), other.getByRole('button', { name: 'Reload' }).click()]);
+  await expect(other.locator('h1')).toHaveText('Today');
+  await expect(other.locator('#toast')).toBeHidden();
+});
+
+test('Reload works when the new version took over on its own, as it does after the network-first version', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await controlled(page);
+  await page.evaluate(() => caches.open('gymlog-v2')); // what the network-first version leaves behind
+  await shipNewVersion(context);
+  await checkForUpdate(page);
+  await expect(page.locator('#toast')).toContainText('Update ready');
+  await page.waitForFunction(() => navigator.serviceWorker.getRegistration().then(r => !r.waiting && !r.installing));
+
+  await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Reload' }).click()]);
+  await expect.poll(() => cacheNames(page)).toEqual(['gymlog-next']);
+  await expect(page.locator('#toast')).toBeHidden();
+});
+
 test('Reload on the "saved by a newer version" screen switches to a newer app when there is one', async ({
   page,
   context,
