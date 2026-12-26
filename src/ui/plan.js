@@ -6,7 +6,7 @@ import { doneCount } from '../core/progression.js';
 import { plannedSets, setCount } from '../core/analysis.js';
 import { renameWorkout, workoutNameProblem, moveItem } from '../core/edit.js';
 import { S, setState, save, commit } from '../store.js';
-import { $, esc, ui, view, render } from './common.js';
+import { $, esc, plural, ui, view, render } from './common.js';
 import { exOptions } from './log.js';
 import { pickExercise } from './dialog.js';
 import { backupCard } from './backup.js';
@@ -30,31 +30,45 @@ function workoutCard(p, pi) {
       }
       <div class="between mid">${moving ? '<span></span>' : '<button class="link tall" data-act="additem">+ Add exercise</button>'}${p.items.length > 1 || moving ? `<button class="link tall" data-act="reorder">${moving ? 'Done' : 'Change order'}</button>` : ''}</div></section>`;
 }
-function planCheck() {
-  const sets = plannedSets(S.plan, S.exercises, S.settings.target),
-    n = S.settings.target;
-  return `<section class="card" id="plancheck"><h3>Plan check</h3>
-    <p class="small ink2">Hard sets a week for each muscle at ${esc(n)} ${n === 1 ? 'session' : 'sessions'} a week, the number in Settings below.</p>
-    <div class="chk hd"><span></span><span>main muscle</span><span>with helpers</span><span></span></div>
+/** Weekly sets per muscle for a plan at the sessions a week in Settings. @param {Workout[]} plan @param {typeof S.exercises} exercises */
+export function checkTable(plan, exercises) {
+  const sets = plannedSets(plan, exercises, S.settings.target);
+  return `<div class="chk hd"><span></span><span>main muscle</span><span>with helpers</span><span></span></div>
     ${MUSCLES.filter(m => m !== 'Other' || sets[m])
       .map(m => {
         const { direct, total } = sets[m] || { direct: 0, total: 0 };
         return `<div class="chk"><span>${esc(m)}</span><span class="ink2">${setCount(direct)}</span><b>${setCount(total)}</b><span>${+setCount(total) < SET_TARGET ? `<span class="low">under ${SET_TARGET}</span>` : ''}</span></div>`;
       })
-      .join('')}
+      .join('')}`;
+}
+/** @param {number} n */
+export const perWeek = n => `${esc(n)} ${n === 1 ? 'session' : 'sessions'} a week`;
+function planCheck() {
+  return `<section class="card" id="plancheck"><h3>Plan check</h3>
+    <p class="small ink2">Hard sets a week for each muscle at ${perWeek(S.settings.target)}, the number in Settings below.</p>
+    ${checkTable(S.plan, S.exercises)}
     <details class="why"><summary>How is this counted?</summary><p>Each muscle's sets in all your workouts, times sessions a week, divided by the number of workouts. "With helpers" adds half a set when a muscle helps in an exercise, like triceps in a bench press. About ${SET_TARGET} or more sets a week is a good aim for a muscle you want to grow. Fewer still helps, only more slowly. To raise a number, add sets above or train more often.</p></details></section>`;
 }
+/** What each progression setting does, in one or two sentences. @type {Record<import('../core/data.js').AddWeight, string>} */
+const ADD_WEIGHT = {
+  all: 'Add a rep at a time. When every set reaches the top of its range, the weight goes up a step and you start again from the bottom.',
+  first:
+    'When your first set reaches the top, Today offers the next weight for your other sets, and next time you start with it. If your first set there falls below the range, you go back a step until two sets reach the top.',
+};
 export function renderPlan() {
-  view.innerHTML = `<h1>Plan</h1><p class="sub">Four days, rotating. Keep the exercises fixed for 12 weeks.</p>
+  view.innerHTML = `<h1>Plan</h1><p class="sub">${plural(S.plan.length, 'workout')}, in rotation. Keep the exercises fixed for 12 weeks.</p>
   ${S.plan.map(workoutCard).join('')}
   <button class="ghost" data-act="addworkout">+ Add workout</button>
+  <button class="ghost" data-act="templates">Start from a template</button>
   ${planCheck()}
   <section class="card"><h3>Exercises</h3><p class="small ink2">Tap an exercise in a workout to rename it or change its muscles, or choose any other here.</p>
     <label class="f" style="margin-top:8px">Edit an exercise<select data-chg="editex"><option value="">Choose…</option>${exOptions()}</select></label></section>
   <section class="card"><h3>Settings</h3><div class="row">
     <label class="f">Bar (kg)<input type="text" inputmode="decimal" data-chg="setting" data-f="bar" value="${esc(S.settings.bar)}"></label>
     <label class="f">Sessions / week<input type="text" inputmode="numeric" data-chg="setting" data-f="target" value="${esc(S.settings.target)}"></label>
-    <label class="f">Protein (g)<input type="text" inputmode="numeric" data-chg="setting" data-f="protein" value="${esc(S.settings.protein)}"></label></div></section>
+    <label class="f">Protein (g)<input type="text" inputmode="numeric" data-chg="setting" data-f="protein" value="${esc(S.settings.protein)}"></label></div>
+    <label class="f" style="margin-top:12px">Add weight when<select data-chg="addweight"><option value="all">Every set reaches the top of the range</option><option value="first"${S.settings.addWeight === 'first' ? ' selected' : ''}>The first set reaches the top</option></select></label>
+    <p class="small ink2" style="margin-top:6px">${ADD_WEIGHT[S.settings.addWeight]}</p></section>
   ${backupCard()}`;
 }
 /** Today's workout is made again from the changed plan, unless it is under way. */
@@ -136,6 +150,12 @@ export const changes = {
       refreshDraft();
       save();
     }
+    render();
+  },
+  addweight(el) {
+    S.settings.addWeight = el.value;
+    refreshDraft();
+    commit();
     render();
   },
   setting(el) {

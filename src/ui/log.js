@@ -7,7 +7,14 @@ import {
   series as seriesOf,
   fmtLoad as fmtLoadOf,
 } from '../core/strength.js';
-import { draftItem, nextPlan as nextWorkout, makeDraft as makeDraftOf, isStaleDraft } from '../core/progression.js';
+import {
+  draftItem,
+  easeItem,
+  stepOffer as stepOfferOf,
+  nextPlan as nextWorkout,
+  makeDraft as makeDraftOf,
+  isStaleDraft,
+} from '../core/progression.js';
 import {
   lastDate as lastDay,
   weekCounts as weekCountsOf,
@@ -41,12 +48,18 @@ export const bestSet = (info, sets) => bestSetOf(info, sets, S.settings.bar);
 export const series = name => seriesOf(idx().byEx[name] || [], exInfo(name), S.settings.bar);
 /** @param {{ type: ExInfo['type'] }} info @param {number} w @param {number} r */
 export const fmtLoad = (info, w, r) => fmtLoadOf(info, w, r, S.settings.bar);
-const draftCtx = () => ({ exercises: S.exercises, index: idx(), today: today() });
-/** @param {{ ex: string, sets: number, min: number, max: number }} it */
-export const mkItem = it => draftItem(it, draftCtx());
+const draftCtx = () => ({ exercises: S.exercises, index: idx(), today: today(), addWeight: S.settings.addWeight });
+/** An exercise for today's workout, made easier when the workout is. @param {{ ex: string, sets: number, min: number, max: number }} it */
+export const mkItem = it => {
+  const item = draftItem(it, draftCtx());
+  return S.draft && S.draft.easy ? easeItem(item) : item;
+};
+/** The next weight to offer for the rest of an exercise's sets, or null. @param {import('../core/data.js').DraftItem} it */
+export const stepOffer = it =>
+  S.draft.easy ? null : stepOfferOf(it, exInfo(it.ex), idx().byEx[it.ex] || [], S.settings.addWeight);
 export const nextPlan = () => nextWorkout(S.plan, idx().sorted);
-/** @param {number} pi */
-export const makeDraft = pi => makeDraftOf(S.plan[pi], draftCtx());
+/** @param {number} pi @param {boolean} [easy]  as this week goes when left out */
+export const makeDraft = (pi, easy) => makeDraftOf(S.plan[pi], draftCtx(), easy);
 /** Today's workout: the one in progress, or a new one from the next workout in the plan. */
 export function getDraft() {
   let d = S.draft;
