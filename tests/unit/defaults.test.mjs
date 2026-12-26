@@ -1,15 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  fresh,
-  planItem,
-  DEFAULT_EX,
-  DEFAULT_PLAN,
-  DEFAULT_KEY,
-  INC,
-  SET_TARGET,
-  VOLUME_ROWS,
-} from '../../src/core/defaults.js';
+import { fresh, planItem, DEFAULT_EX, DEFAULT_PLAN, DEFAULT_KEY, INC, SET_TARGET } from '../../src/core/defaults.js';
 import { normalize, VERSION, MUSCLES } from '../../src/core/data.js';
 
 test('fresh: a valid, empty log with the default plan', () => {
@@ -37,8 +28,10 @@ test('the default plan only uses known exercises, and key lifts are in it', () =
   const planned = new Set(DEFAULT_PLAN.flatMap(w => w.items.map(i => i.ex)));
   for (const ex of planned) assert.ok(DEFAULT_EX[ex], ex);
   for (const ex of DEFAULT_KEY) assert.ok(planned.has(ex), ex);
-  for (const [muscle, type] of Object.values(DEFAULT_EX)) assert.ok(MUSCLES.includes(muscle) && type in INC);
-  for (const m of VOLUME_ROWS) assert.ok(MUSCLES.includes(m), m);
+  for (const [muscle, type, also = []] of Object.values(DEFAULT_EX)) {
+    assert.ok(MUSCLES.includes(muscle) && type in INC);
+    assert.ok(also.every(m => MUSCLES.includes(m) && m !== muscle));
+  }
   assert.equal(SET_TARGET, 10);
 });
 

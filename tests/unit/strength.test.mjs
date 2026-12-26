@@ -4,19 +4,19 @@ import { exInfo, score, bestSet, series, fmtVal, valLabel, fmtLoad, fmtSets } fr
 
 const BAR = 20;
 const ex = {
-  Bench: { muscle: 'Chest', type: 'barbell' },
+  Bench: { muscle: 'Chest', type: 'barbell', also: ['Triceps'] },
   Row: { muscle: 'Back', type: 'plates' },
   Curl: { muscle: 'Biceps', type: 'kg', inc: 1 },
   Dip: { muscle: 'Triceps', type: 'bw' },
   Plank: { muscle: 'Abs', type: 'time' },
 };
 
-test('exInfo: muscle, type and weight step; unknown exercises are Other, in kg', () => {
-  assert.deepEqual(exInfo(ex, 'Bench'), { muscle: 'Chest', type: 'barbell', inc: 2.5 });
-  assert.deepEqual(exInfo(ex, 'Row'), { muscle: 'Back', type: 'plates', inc: 1 });
-  assert.deepEqual(exInfo(ex, 'Curl'), { muscle: 'Biceps', type: 'kg', inc: 1 }); // own step
-  assert.deepEqual(exInfo(ex, 'Plank'), { muscle: 'Abs', type: 'time', inc: 0 });
-  assert.deepEqual(exInfo(ex, 'Nope'), { muscle: 'Other', type: 'kg', inc: 2.5 });
+test('exInfo: muscle, helper muscles, type and weight step; unknown exercises are Other, in kg', () => {
+  assert.deepEqual(exInfo(ex, 'Bench'), { muscle: 'Chest', type: 'barbell', inc: 2.5, also: ['Triceps'] });
+  assert.deepEqual(exInfo(ex, 'Row'), { muscle: 'Back', type: 'plates', inc: 1, also: [] });
+  assert.deepEqual(exInfo(ex, 'Curl'), { muscle: 'Biceps', type: 'kg', inc: 1, also: [] }); // own step
+  assert.deepEqual(exInfo(ex, 'Plank'), { muscle: 'Abs', type: 'time', inc: 0, also: [] });
+  assert.deepEqual(exInfo(ex, 'Nope'), { muscle: 'Other', type: 'kg', inc: 2.5, also: [] });
 });
 
 test('score: estimated 1-rep max for loads, reps for bodyweight, seconds for holds', () => {

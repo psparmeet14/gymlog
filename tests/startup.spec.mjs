@@ -12,7 +12,7 @@ test('damaged data is left untouched and the recovery screen appears', async ({ 
 });
 
 test('data from a newer version is left untouched and the app says so', async ({ page }) => {
-  const newer = JSON.stringify({ v: 2, sessions: [{ id: 's1', date: '2026-11-01', name: 'X', entries: [] }], plan: [], future: { kept: true } });
+  const newer = JSON.stringify({ v: 3, sessions: [{ id: 's1', date: '2026-11-01', name: 'X', entries: [] }], plan: [], future: { kept: true } });
   await startWith(page, newer);
   await expect(page.getByRole('heading', { name: 'Saved by a newer version of Gymlog' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();

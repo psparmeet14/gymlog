@@ -10,6 +10,8 @@ import * as plan from './plan.js';
 import * as recovery from './recovery.js';
 import * as backup from './backup.js';
 import * as dialog from './dialog.js';
+import * as exercise from './exercise.js';
+import * as advice from './advice.js';
 import * as toast from './toast.js';
 
 /** @type {Record<string, () => void>} */
@@ -36,6 +38,7 @@ const ACT = {
   tab(b) {
     ui.tab = b.dataset.tab;
     ui.flash = null;
+    ui.reorder = null;
     render();
     window.scrollTo(0, 0);
   },
@@ -46,10 +49,12 @@ const ACT = {
   ...backup.actions,
   ...recovery.actions,
   ...dialog.actions,
+  ...exercise.actions,
+  ...advice.actions,
   ...toast.actions,
 };
 /** Inputs and selects, by their data-chg. @type {Record<string, (el: any) => any>} */
-const CHG = { ...today.changes, ...progress.changes, ...plan.changes };
+const CHG = { ...today.changes, ...progress.changes, ...plan.changes, ...exercise.changes };
 
 /** Connects the page's events. Called once. */
 export function start() {

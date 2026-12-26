@@ -12,8 +12,10 @@ import { lastDate } from './analysis.js';
  * @typedef {{ exercises: Record<string, Exercise>, index: Index, today: string }} DraftContext  What building today's workout needs.
  */
 
+/** Holds get longer by this many seconds at a time. */
+export const HOLD_STEP = 5;
 /**
- * Today's target for one exercise: straight sets, add reps until the top of the range, then add weight.
+ * Today's target for one exercise: straight sets, add reps (or seconds) until the top of the range, then add weight.
  * @param {{ sets: number, min: number, max: number }} item  sets and rep range from the plan
  * @param {{ type: ExInfo['type'], inc: number }} info  from exInfo()
  * @param {ExHistory[]} history  this exercise's sessions, oldest first
@@ -40,25 +42,34 @@ export function targetFor(item, info, history, daysOff = 0) {
     reps,
     note,
     r = at(W);
-  if (r.length >= n) {
-    // straight sets last time
+  // Straight sets: one weight all the way (even with fewer sets than today), or today's number of sets at the top weight after lighter ones.
+  if (r.length >= n || ws.length === 1) {
     r = r.slice(0, n);
+    const extra = Array(n - r.length).fill(lo); // sets today's plan has that last time didn't
     if (r.every(x => x >= hi)) {
       if (inc > 0) {
         W = num(W + inc);
         reps = Array(n).fill(lo);
         note = `Every set reached ${hi}. Weight goes up.`;
       } else {
-        reps = r;
-        note = 'Top of the range. Make it harder.';
+        reps = [...r, ...extra];
+        note = extra.length
+          ? `${extra.length} more ${extra.length === 1 ? 'set' : 'sets'} than last time.`
+          : 'Top of the range. Make it harder.';
       }
     } else {
-      const i = r.findIndex(x => x < hi);
-      reps = r.map((x, j) => (j === i ? x + 1 : x));
-      note = 'Same weight, one more rep.';
+      const i = r.findIndex(x => x < hi),
+        more = info.type === 'time' ? Math.min(HOLD_STEP, hi - r[i]) : 1;
+      reps = [...r.map((x, j) => (j === i ? num(x + more) : x)), ...extra];
+      note =
+        info.type === 'time'
+          ? `Hold ${num(more)} ${more === 1 ? 'second' : 'seconds'} longer.`
+          : info.type === 'bw'
+            ? 'One more rep.'
+            : 'Same weight, one more rep.';
     }
   } else {
-    // ramped last time: heaviest weight done for at least `lo`
+    // ramped last time (the weight changed between sets): heaviest weight done for at least `lo`
     const ok = ws.find(w => Math.max(...at(w)) >= lo);
     if (ok !== undefined) {
       W = ok;

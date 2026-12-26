@@ -37,21 +37,18 @@ test('importing history keeps a copy first, and importing the same file twice ad
   expect((await getSnapshot(page, first.id)).data).toBe(before);
 });
 
-test('an update to a newer data version keeps a copy of the old data first', async ({ page }) => {
-  const before = await seed(page);
-  // Pretend this code writes version 2 and knows how to upgrade version 1.
-  await page.route('**/data.js', async route => {
-    const body = (await (await route.fetch()).text())
-      .replace('const VERSION = 1;', 'const VERSION = 2;')
-      .replace('const MIGRATIONS = {', 'const MIGRATIONS = { 1: s => ({ ...s, v: 2, upgraded: true }),');
-    await route.fulfill({ body, contentType: 'text/javascript' });
-  });
-  await page.reload();
+test('data saved by version 1 is upgraded on opening, with a copy of the old data kept first', async ({ page }) => {
+  const st = JSON.parse(await seed(page));
+  // The same log as version 1 saved it: no helper muscles.
+  for (const e of Object.values(st.exercises)) delete e.also;
+  const old = JSON.stringify({ ...st, v: 1 });
+  await startWith(page, old);
   await expect.poll(async () => JSON.parse(await readRaw(page)).v).toBe(2);
-  expect(JSON.parse(await readRaw(page)).upgraded).toBe(true);
+  const now = JSON.parse(await readRaw(page));
+  expect(now.exercises['Barbell bench press'].also).toEqual(['Triceps']);
+  expect({ ...now, v: 1, exercises: st.exercises }).toEqual({ ...st, v: 1 }); // nothing else changed
   const snap = (await listSnapshots(page)).find(s => s.reason === 'Before update');
-  expect(snap).toBeTruthy();
-  expect((await getSnapshot(page, snap.id)).data).toBe(before);
+  expect((await getSnapshot(page, snap.id)).data).toBe(old);
 });
 
 test('the first change of a day keeps a daily copy; later changes that day and a new day\'s draft do not', async ({ page }) => {

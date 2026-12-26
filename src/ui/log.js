@@ -11,7 +11,8 @@ import { draftItem, nextPlan as nextWorkout, makeDraft as makeDraftOf, isStaleDr
 import {
   lastDate as lastDay,
   weekCounts as weekCountsOf,
-  hardSets as hardSetsOf,
+  volume as volumeOf,
+  attendance as attendanceOf,
   bodyStats as bodyStatsOf,
   insights as insightsOf,
 } from '../core/analysis.js';
@@ -58,8 +59,8 @@ export function getDraft() {
 }
 /** @param {number} n */
 export const weekCounts = n => weekCountsOf(idx().dates, today(), n);
-/** @param {string} from @param {string} to */
-export const hardSets = (from, to) => hardSetsOf(S.sessions, S.exercises, from, to);
+export const attendance = () => attendanceOf(idx().dates, today());
+export const volume = () => volumeOf(S, today());
 export const bodyStats = () => bodyStatsOf(S.body, today());
 export const insights = () => insightsOf(S, idx(), today());
 

@@ -8,9 +8,23 @@ import * as store from '../store.js';
 import { S, save, commit, wantsBackupReminder } from '../store.js';
 import { today, now } from '../clock.js';
 import { $, esc, fmtDate, ui, view, render } from './common.js';
-import { UNIT, idx, exInfo, lastDate, bestSet, series, fmtLoad, mkItem, nextPlan, makeDraft, getDraft } from './log.js';
+import {
+  UNIT,
+  idx,
+  exInfo,
+  lastDate,
+  bestSet,
+  series,
+  fmtLoad,
+  mkItem,
+  nextPlan,
+  makeDraft,
+  getDraft,
+  insights,
+} from './log.js';
 import { dlg, pickExercise } from './dialog.js';
 import { backupLine } from './backup.js';
+import { adviceHtml } from './advice.js';
 /** @import { LoggedSet } from '../core/data.js' */
 
 /** @param {'w'|'r'} f @param {number|null} v @param {string} ph */
@@ -38,6 +52,10 @@ export function renderToday() {
   let h = `<h1>${d && d.editId ? 'Edit session' : 'Today'}</h1><p class="sub">${last ? `Last session ${fmtDate(last)}${gap === 0 ? ', today' : gap === 1 ? ', yesterday' : `, ${gap} days ago`}` : 'No sessions yet'}</p>`;
   if (ui.flash)
     h += `<section class="card flash"><b>Saved.</b> ${esc(ui.flash)}${ui.flashBackup ? `<div class="remind"><span class="small ink2">${esc(backupLine())}.</span><button class="btn" data-act="export">Back up now</button></div>` : ''}</section>`;
+  if (!d || !d.editId) {
+    const x = insights()[0];
+    h += `<section class="card next">${adviceHtml(x, x.action !== 'workout')}</section>`; // today's workout is already here
+  }
   if (!d) {
     view.innerHTML = h + '<p class="empty">Add a workout in Plan to get started.</p>';
     return;

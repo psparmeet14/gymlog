@@ -2,13 +2,13 @@
 /* Progress: what to do next, consistency, strength, hard sets and body. */
 import { addDays, toDate, MON } from '../core/dates.js';
 import { num, clamp } from '../core/numbers.js';
-import { SET_TARGET, VOLUME_ROWS } from '../core/defaults.js';
 import { fmtVal, valLabel } from '../core/strength.js';
-import { trend } from '../core/analysis.js';
+import { trend, setCount } from '../core/analysis.js';
 import { S, save } from '../store.js';
 import { today } from '../clock.js';
 import { $, esc, fmtDate, ui, view, innerW, render } from './common.js';
-import { idx, exInfo, series, fmtLoad, weekCounts, hardSets, bodyStats, insights, exOptions } from './log.js';
+import { idx, exInfo, series, fmtLoad, weekCounts, attendance, volume, bodyStats, insights, exOptions } from './log.js';
+import { adviceHtml } from './advice.js';
 import { lineChart, weeksChart } from './charts.js';
 /** @import { BodyEntry } from '../core/data.js' */
 
@@ -39,7 +39,7 @@ function liftRow(name, from) {
     <div class="small ink2">${esc(fmtLoad(info, cur.w, cur.r))} · ${fmtDate(cur.date)}</div>
     <div class="small muted">Best ${esc(fmtVal(info, best.v))}, ${MON[toDate(best.date).getMonth()]} ${toDate(best.date).getFullYear()}</div></div>
     ${lineChart(pts, { w: 84, h: 38, from: from || all[0].date, to: today(), label: name + ' trend' })}
-    <div class="val">${esc(fmtVal(info, cur.v))}<br>${chip}</div></button>`;
+    <div class="val">${esc(fmtVal(info, cur.v))}<span class="lbl">${valLabel(info)}</span>${chip}</div></button>`;
 }
 /** @param {string} name @param {string|null} from */
 function detailHtml(name, from) {
@@ -55,20 +55,18 @@ export function renderProgress() {
     from = rangeFrom(),
     W = innerW();
   const wk = weekCounts(12),
-    avg4 = wk.slice(7, 11).reduce((a, w) => a + w.n, 0) / 4,
+    avg4 = attendance().perWeek,
     thisWk = wk[11].n;
-  const s7 = hardSets(addDays(t, -6), t),
-    s28 = hardSets(addDays(t, -27), t),
+  const vol = volume(),
+    most = Math.max(1, ...vol.map(r => Math.max(r.week, r.planned))),
+    pct = n => clamp((n / most) * 100, 0, 100),
     b = bodyStats(),
     te = /** @type {Partial<BodyEntry>} */ (S.body.find(x => x.date === t) || {});
   const keys = S.settings.key.filter(k => S.exercises[k]);
   const dl = v => (v == null ? '' : `${v > 0 ? '+' : ''}${v} in 4 wks`);
   let h = `<h1>Progress</h1><p class="sub">${idx().dates.length} training days logged</p>
   <section class="card"><h3>Do this next</h3>${insights()
-    .map(
-      (x, i) =>
-        `<div class="todo"><i>${i + 1}</i><div><b>${esc(x.t)}</b><div class="small ink2">${esc(x.d)}</div></div></div>`,
-    )
+    .map((x, i) => `<div class="todo"><i>${i + 1}</i><div class="grow">${adviceHtml(x, i === 0)}</div></div>`)
     .join('')}</section>
 
   <section class="card"><h3>Consistency</h3>
@@ -78,17 +76,20 @@ export function renderProgress() {
   <section class="card"><div class="between"><h3>Strength</h3><div class="seg">${['3M', '1Y', 'All'].map(r => `<button data-act="range" data-r="${r}" aria-pressed="${ui.range === r}">${r}</button>`).join('')}</div></div>
     ${keys.map(k => liftRow(k, from)).join('')}
     ${ui.detail ? detailHtml(ui.detail, from) : ''}
-    <label class="f" style="margin-top:12px">Any other exercise<select data-chg="detail"><option value="">Choose…</option>${exOptions(ui.detail)}</select></label></section>
+    <button class="link tall" data-act="lifts">Choose lifts</button>
+    <label class="f">Any other exercise<select data-chg="detail"><option value="">Choose…</option>${exOptions(ui.detail)}</select></label></section>
 
-  <section class="card"><h3>Hard sets, last 7 days</h3>
-    ${VOLUME_ROWS.map(m => {
-      const n = s7[m] || 0,
-        a = (s28[m] || 0) / 4;
-      return `<div class="vol"><span>${m === 'Hamstrings & glutes' ? 'Hams & glutes' : m}</span><div class="track"><div class="fill" style="width:${clamp((n / 20) * 100, 0, 100)}%"></div><div class="mark" style="left:${(SET_TARGET / 20) * 100}%"></div></div><span class="n"><b>${n}</b> <span class="muted small">avg ${a.toFixed(0)}</span></span></div>`;
-    }).join('')}
-    <p class="small muted" style="margin-top:6px">Line marks ${SET_TARGET} sets, the weekly target per muscle. Avg is the last 4 weeks.</p></section>
+  <section class="card"><h3>Hard sets a week</h3>
+    <div class="vol hd"><span></span><span></span><span>last 7 days</span><span>4-week average</span><span>planned</span></div>
+    ${vol
+      .map(
+        r =>
+          `<div class="vol"><span>${r.muscle === 'Hamstrings & glutes' ? 'Hams & glutes' : r.muscle}</span><div class="track"><div class="fill" style="width:${pct(r.week)}%"></div>${r.planned ? `<div class="mark" style="left:${pct(r.planned)}%"></div>` : ''}</div><b>${setCount(r.week)}</b><span class="ink2">${setCount(r.avg)}</span><span class="ink2">${setCount(r.planned)}</span></div>`,
+      )
+      .join('')}
+    <details class="why"><summary>How is this counted?</summary><p>A hard set is any set within 10% of your heaviest weight that day, so warm-ups don't count. Muscles that help in an exercise get half a set. The bar is the last 7 days and the line marks your plan at ${esc(S.settings.target)} sessions a week. The average covers the last 4 full weeks.</p></details></section>
 
-  <section class="card"><h3>Body</h3>
+  <section class="card" id="body"><h3>Body</h3>
     <div class="stats"><div><b>${b.weight != null ? esc(b.weight) : '–'}</b><span>kg ${dl(b.dW)}</span></div><div><b>${b.waist != null ? esc(b.waist) : '–'}</b><span>cm waist ${dl(b.dWaist)}</span></div><div><b>${b.protein}/7</b><span>protein days</span></div></div>
     ${
       b.weights.length > 1

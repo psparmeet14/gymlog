@@ -10,6 +10,7 @@ import {
   isStaleDraft,
 } from '../../src/core/progression.js';
 import { indexSessions } from '../../src/core/analysis.js';
+import { fresh } from '../../src/core/defaults.js';
 
 const KG = { type: 'kg', inc: 2.5 },
   BARBELL = { type: 'barbell', inc: 2.5 },
@@ -88,12 +89,68 @@ const CASES = [
     { w: 2.5, reps: [5, 5, 5], note: 'Every set reached 10. Weight goes up.' },
   ],
   [
+    'a hold goes up in steps of 5 seconds',
+    item(2, 45, 90),
+    TIME,
+    last([0, 60], [0, 50]),
+    3,
+    { w: 0, reps: [65, 50], note: 'Hold 5 seconds longer.' },
+  ],
+  [
+    'a hold near the top stops at the top, and the note says how much is left',
+    item(2, 45, 90),
+    TIME,
+    last([0, 90], [0, 88]),
+    3,
+    { w: 0, reps: [90, 90], note: 'Hold 2 seconds longer.' },
+  ],
+  [
+    'one second short of the top of a hold',
+    item(1, 45, 90),
+    TIME,
+    last([0, 89]),
+    3,
+    { w: 0, reps: [90], note: 'Hold 1 second longer.' },
+  ],
+  [
+    'a hold with an extra set today: the new set starts at the bottom',
+    item(3, 45, 90),
+    TIME,
+    last([0, 60], [0, 60]),
+    3,
+    { w: 0, reps: [65, 60, 45], note: 'Hold 5 seconds longer.' },
+  ],
+  [
+    'bodyweight: one more rep',
+    item(3, 5, 10),
+    BW,
+    last([0, 8], [0, 7], [0, 6]),
+    3,
+    { w: 0, reps: [9, 7, 6], note: 'One more rep.' },
+  ],
+  [
     'a hold at the top: nothing to add, so make it harder',
     item(2, 45, 90),
     TIME,
     last([0, 90], [0, 95]),
     3,
     { w: 0, reps: [90, 95], note: 'Top of the range. Make it harder.' },
+  ],
+  [
+    'a hold at the top with an extra set today',
+    item(3, 45, 90),
+    TIME,
+    last([0, 90], [0, 90]),
+    3,
+    { w: 0, reps: [90, 90, 45], note: '1 more set than last time.' },
+  ],
+  [
+    'a hold at the top with two extra sets today',
+    item(3, 45, 90),
+    TIME,
+    last([0, 90]),
+    3,
+    { w: 0, reps: [90, 45, 45], note: '2 more sets than last time.' },
   ],
   [
     'extra sets beyond the plan are ignored',
@@ -136,12 +193,52 @@ const CASES = [
     { w: 10, reps: [6, 5, 5], note: 'Same reps or better on every set.' },
   ],
   [
-    'fewer sets than planned at the top weight counts as ramped',
+    'one weight but fewer sets than today: the sets done go up, the extra set starts at the bottom',
+    item(3, 8, 12),
+    PLATES,
+    last([6, 10], [6, 10]),
+    2,
+    { w: 6, reps: [11, 10, 8], note: 'Same weight, one more rep.' },
+  ],
+  [
+    'one weight, fewer sets, the first already at the top: the rep goes to the next one',
+    item(4, 8, 12),
+    PLATES,
+    last([6, 12], [6, 11]),
+    2,
+    { w: 6, reps: [12, 12, 8, 8], note: 'Same weight, one more rep.' },
+  ],
+  [
+    'one weight, fewer sets, all at the top: weight goes up on every set',
     item(3, 8, 12),
     KG,
     last([30, 12], [30, 12]),
     2,
-    { w: 30, reps: [12, 11, 10], note: 'Same weight on every set from now on.' },
+    { w: 32.5, reps: [8, 8, 8], note: 'Every set reached 12. Weight goes up.' },
+  ],
+  [
+    'one set last time, at one weight, is not a ramp',
+    item(3, 6, 10),
+    BARBELL,
+    last([40, 7]),
+    2,
+    { w: 40, reps: [8, 6, 6], note: 'Same weight, one more rep.' },
+  ],
+  [
+    'a lighter first set still counts as ramped when the top weight has fewer sets than planned',
+    item(3, 6, 10),
+    KG,
+    last([50, 8], [60, 8], [60, 7]),
+    2,
+    { w: 60, reps: [8, 7, 6], note: 'Same weight on every set from now on.' },
+  ],
+  [
+    'a warm-up and then all the planned sets at one weight are straight sets',
+    item(3, 6, 10),
+    KG,
+    last([40, 10], [60, 8], [60, 8], [60, 7]),
+    2,
+    { w: 60, reps: [9, 8, 7], note: 'Same weight, one more rep.' },
   ],
   [
     'only the last session counts',
@@ -196,7 +293,7 @@ const CASES = [
     BW,
     last([0, 8], [0, 8], [0, 8]),
     40,
-    { w: 0, reps: [9, 8, 8], note: 'Same weight, one more rep.' },
+    { w: 0, reps: [9, 8, 8], note: 'One more rep.' },
   ],
 ];
 
@@ -277,6 +374,41 @@ test('draftItem: the plan item with its sets filled from the target', () => {
   });
   const later = { ...ctx, today: '2027-01-02' }; // 23 days off
   assert.equal(draftItem(plan[0].items[0], later).sets[0].w, 35);
+});
+
+test('leg curl in two workouts with different set counts: Lower body 1 builds on Lower body 2', () => {
+  // Problem 6: 2 sets on Lower body 2, then 3 on Lower body 1 used to read as ramped sets, with falling reps.
+  const { exercises, plan } = fresh();
+  const sessions = [
+    {
+      id: 'lb2',
+      date: '2026-12-10',
+      name: 'Lower body 2',
+      entries: [
+        {
+          ex: 'Leg curl',
+          sets: [
+            [6, 11],
+            [6, 10],
+          ],
+        },
+      ],
+    },
+  ];
+  const ctx = { exercises, index: indexSessions(sessions), today: '2026-12-14' };
+  const curl = makeDraft(
+    plan.find(p => p.name === 'Lower body 1'),
+    ctx,
+  ).items.find(i => i.ex === 'Leg curl');
+  assert.equal(curl.note, 'Same weight, one more rep.');
+  assert.deepEqual(
+    curl.sets.map(s => [s.w, s.r]),
+    [
+      [6, 12],
+      [6, 10],
+      [6, 8],
+    ],
+  );
 });
 
 test('nextPlan: the workout after the last one logged that is still in the plan', () => {
