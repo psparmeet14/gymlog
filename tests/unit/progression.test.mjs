@@ -2,6 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   targetFor,
+  stepOffer,
+  easeDraft,
+  easeItem,
+  fullDraft,
   daysOff,
   draftItem,
   nextPlan,
@@ -309,7 +313,7 @@ test('targetFor: days off defaults to 0', () => {
   });
 });
 
-/* ---------- building today's workout ---------- */
+/* ---------- a small log ---------- */
 const exercises = {
   Squat: { muscle: 'Quads', type: 'barbell' },
   Curl: { muscle: 'Hamstrings & glutes', type: 'plates' },
@@ -355,6 +359,180 @@ const sessions = [
   },
 ];
 
+/* ---------- "Add weight when: the first set reaches the top" ---------- */
+/** Sessions of one exercise, oldest first: each is a list of [weight, reps]. */
+const past = (...all) => all.map((sets, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}`, sets }));
+const FIRST = [
+  ['nothing logged: the same as the other setting', item(3, 4, 6), KG, [],
+    { w: null, reps: [4, 4, 4], note: 'First time: pick a weight you could do 6 times.' }],
+  ['first set below the top: one more rep on it', item(3, 4, 6), KG, past([[40, 5], [40, 5], [40, 4]]),
+    { w: 40, reps: [6, 5, 4], note: 'Same weight, one more rep.' }],
+  ['a later set at the top is not enough', item(3, 4, 6), KG, past([[40, 5], [40, 6], [40, 6]]),
+    { w: 40, reps: [6, 6, 6], note: 'Same weight, one more rep.' }],
+  ['first set at the top: next session starts a step up, at the bottom of the range', item(3, 4, 6), KG, past([[40, 6], [40, 5], [40, 4]]),
+    { w: 42.5, reps: [4, 4, 4], note: 'First set reached 6. Weight goes up.' }],
+  ['the step was taken for the other sets: next session starts there, at the bottom of the range', item(3, 4, 6), KG, past([[40, 5], [40, 5], [40, 5]], [[40, 6], [42.5, 5], [42.5, 4]]),
+    { w: 42.5, reps: [4, 4, 4], note: 'Carry on at the new weight.' }],
+  ['the same on the very first session', item(3, 4, 6), KG, past([[40, 6], [42.5, 5], [42.5, 4]]),
+    { w: 42.5, reps: [4, 4, 4], note: 'Carry on at the new weight.' }],
+  ['a session that started at the new weight: one more rep', item(3, 4, 6), KG, past([[40, 6], [40, 6], [40, 5]], [[42.5, 4], [42.5, 4], [42.5, 4]]),
+    { w: 42.5, reps: [5, 4, 4], note: 'Same weight, one more rep.' }],
+  ['missed reps at the new weight, next session: back to the previous weight', item(3, 4, 6), KG, past([[40, 6], [40, 5], [40, 5]], [[42.5, 3], [42.5, 3], [42.5, 2]]),
+    { w: 40, reps: [6, 6, 4], note: 'Too heavy last time, so back a step. It goes up again after 2 sets of 6.' }],
+  ['missed reps at the new weight, same session: back to the previous weight', item(3, 4, 6), KG, past([[40, 5], [40, 5], [40, 5]], [[40, 6], [42.5, 3], [42.5, 3]]),
+    { w: 40, reps: [6, 6, 4], note: 'Too heavy last time, so back a step. It goes up again after 2 sets of 6.' }],
+  ['missed reps at the new weight on the very first session', item(3, 4, 6), KG, past([[40, 6], [42.5, 3], [42.5, 3]]),
+    { w: 40, reps: [6, 6, 4], note: 'Too heavy last time, so back a step. It goes up again after 2 sets of 6.' }],
+  ['only the first set at the new weight counts as a miss', item(3, 4, 6), KG, past([[40, 6], [40, 6], [40, 5]], [[42.5, 4], [42.5, 3], [42.5, 2]]),
+    { w: 42.5, reps: [5, 3, 2], note: 'Same weight, one more rep.' }],
+  ['after a miss, one set at the top is not enough', item(3, 4, 6), KG, past([[40, 6]], [[42.5, 3]], [[40, 6], [40, 5], [40, 4]]),
+    { w: 40, reps: [6, 6, 4], note: 'Same weight, one more rep. It goes up after 2 sets of 6.' }],
+  ['after a miss, any two sets at the top are', item(3, 4, 6), KG, past([[40, 6]], [[42.5, 3]], [[40, 6], [40, 5], [40, 6]]),
+    { w: 42.5, reps: [4, 4, 4], note: 'Two sets reached 6. Weight goes up.' }],
+  ['after a miss, the wait lasts until it is met', item(3, 4, 6), KG, past([[40, 6]], [[42.5, 3]], [[40, 6], [40, 4], [40, 4]], [[40, 6], [40, 5], [40, 4]]),
+    { w: 40, reps: [6, 6, 4], note: 'Same weight, one more rep. It goes up after 2 sets of 6.' }],
+  ['a second miss goes back again', item(3, 4, 6), KG, past([[40, 6]], [[42.5, 3]], [[40, 6], [40, 6]], [[42.5, 3], [42.5, 3]]),
+    { w: 40, reps: [6, 6, 4], note: 'Too heavy last time, so back a step. It goes up again after 2 sets of 6.' }],
+  ['once the new weight is held, one set at the top is enough again', item(3, 4, 6), KG, past([[40, 6]], [[42.5, 3]], [[40, 6], [40, 6]], [[42.5, 4], [42.5, 4]], [[42.5, 6], [42.5, 4]]),
+    { w: 45, reps: [4, 4, 4], note: 'First set reached 6. Weight goes up.' }],
+  ['after a miss, a lighter weight the person chose starts afresh', item(3, 4, 6), KG, past([[40, 6]], [[42.5, 3]], [[35, 6], [35, 5]]),
+    { w: 37.5, reps: [4, 4, 4], note: 'First set reached 6. Weight goes up.' }],
+  ['two steps up in one session, the second too heavy: back one step, not two', item(3, 4, 6), KG, past([[40, 5]], [[40, 6], [42.5, 6], [45, 3]]),
+    { w: 42.5, reps: [6, 6, 4], note: 'Too heavy last time, so back a step. It goes up again after 2 sets of 6.' }],
+  ['one planned set: two sets can never be done, so one is enough', item(1, 4, 6), KG, past([[40, 6]], [[42.5, 3]], [[40, 6]]),
+    { w: 42.5, reps: [4], note: 'First set reached 6. Weight goes up.' }],
+  ['a bad day at a weight held before is not a miss', item(3, 4, 6), KG, past([[40, 6]], [[42.5, 5]], [[42.5, 3], [42.5, 3]]),
+    { w: 42.5, reps: [4, 3, 4], note: 'Same weight, one more rep.' }],
+  ['the weight was lowered during a bad day: stay at the lighter one', item(3, 4, 6), KG, past([[40, 5]], [[40, 3], [37.5, 5], [37.5, 5]]),
+    { w: 37.5, reps: [6, 5, 4], note: 'Too heavy last time, so back a step.' }],
+  ['warm-up sets are not the first set', item(3, 4, 6), KG, past([[40, 5]], [[20, 10], [40, 5], [40, 5], [40, 5]]),
+    { w: 40, reps: [6, 5, 5], note: 'Same weight, one more rep.' }],
+  ['more sets today than last time: the extra ones start at the bottom', item(3, 4, 6), KG, past([[40, 5], [40, 4]]),
+    { w: 40, reps: [6, 4, 4], note: 'Same weight, one more rep.' }],
+  ['fewer sets today than last time', item(2, 4, 6), KG, past([[40, 5], [40, 5], [40, 5]]),
+    { w: 40, reps: [6, 5], note: 'Same weight, one more rep.' }],
+  ['the weight steps by the exercise, here a plate', item(2, 8, 12), PLATES, past([[9, 12], [9, 9]]),
+    { w: 10, reps: [8, 8], note: 'First set reached 12. Weight goes up.' }],
+  ['bodyweight: more reps, then added weight', item(3, 5, 10), BW, past([[0, 8], [0, 7], [0, 6]]),
+    { w: 0, reps: [9, 7, 6], note: 'One more rep.' }],
+  ['bodyweight at the top', item(3, 5, 10), BW, past([[0, 10], [0, 7], [0, 6]]),
+    { w: 2.5, reps: [5, 5, 5], note: 'First set reached 10. Weight goes up.' }],
+  ['a hold has no weight to add: the same as the other setting', item(2, 45, 90), TIME, past([[0, 90], [0, 60]]),
+    { w: 0, reps: [90, 65], note: 'Hold 5 seconds longer.' }],
+]; // prettier-ignore
+for (const [name, it, info, history, want] of FIRST)
+  test(`targetFor, first set: ${name}`, () => assert.deepEqual(targetFor(it, info, history, 2, 'first'), want));
+
+test('targetFor, first set: the restart after a break is the same as with the other setting', () => {
+  const t = targetFor(item(3, 4, 6), KG, past([[40, 6]]), 15, 'first');
+  assert.deepEqual(t, { w: 37.5, reps: [4, 4, 4], note: 'Back after 15 days: about 90% to start.' });
+});
+test('targetFor: the same log under both settings', () => {
+  const h = past([[40, 6], [40, 5], [40, 4]]); // prettier-ignore
+  assert.equal(targetFor(item(3, 4, 6), KG, h, 2).w, 40);
+  assert.equal(targetFor(item(3, 4, 6), KG, h, 2, 'all').w, 40);
+  assert.equal(targetFor(item(3, 4, 6), KG, h, 2, 'first').w, 42.5);
+});
+
+/** Today's exercise, 4 to 6 reps; a set is [weight, reps, ticked]. */
+const doing = (...sets) => ({
+  ex: 'X',
+  min: 4,
+  max: 6,
+  note: '',
+  sets: sets.map(([w, r, done = false]) => ({ w, r, done })),
+});
+const OFFERS = [
+  ['the first set reached the top', doing([40, 6, true], [40, 5], [40, 4]), 42.5],
+  ['more than the top counts too', doing([40, 8, true], [40, 5]), 42.5],
+  ['not ticked yet', doing([40, 6], [40, 5]), null],
+  ['below the top', doing([40, 5, true], [40, 5]), null],
+  ['only a later set reached it', doing([40, 5, true], [40, 6, true], [40, 4]), null],
+  ['no sets left', doing([40, 6, true], [40, 5, true]), null],
+  ['the other sets already have another weight', doing([40, 6, true], [42.5, 4], [42.5, 4]), null],
+  ['no weight entered', doing([null, 6, true], [null, 5]), null],
+  ['no sets at all', doing(), null],
+]; // prettier-ignore
+for (const [name, it, want] of OFFERS)
+  test(`stepOffer: ${name}`, () => assert.equal(stepOffer(it, KG, past([[40, 5]]), 'first'), want));
+test('stepOffer: only with that setting, and only where there is a weight to add', () => {
+  const it = doing([40, 6, true], [40, 5]);
+  assert.equal(stepOffer(it, KG, [], 'all'), null);
+  assert.equal(stepOffer(it, TIME, [], 'first'), null);
+  assert.equal(stepOffer(it, KG, [], 'first'), 42.5);
+});
+test('stepOffer: after going back a step it takes two sets at the top', () => {
+  const missed = past([[40, 6]], [[42.5, 3]]);
+  assert.equal(stepOffer(doing([40, 6, true], [40, 6], [40, 4]), KG, missed, 'first'), null);
+  assert.equal(stepOffer(doing([40, 6, true], [40, 6, true], [40, 4]), KG, missed, 'first'), 42.5);
+  assert.equal(stepOffer(doing([40, 5, true], [40, 6, true], [40, 6, true], [40, 4]), KG, missed, 'first'), 42.5);
+  // The wait belongs to the weight it was set for.
+  assert.equal(stepOffer(doing([35, 6, true], [35, 6]), KG, missed, 'first'), 37.5);
+});
+
+/* ---------- easier workouts ---------- */
+const set = (w, r, done = false) => ({ w, r, done });
+test('easeItem: 2 sets at the same weight for half the top reps, and the normal sets kept aside', () => {
+  const it = { ex: 'Squat', min: 6, max: 10, note: 'n', sets: [set(40, 9), set(40, 8), set(40, 7)] };
+  const before = structuredClone(it);
+  assert.deepEqual(easeItem(it), { ...it, sets: [set(40, 5), set(40, 5)], full: it.sets });
+  assert.deepEqual(it, before);
+  // 15 reps: 8, rounded up. One planned set stays one. A weight nobody picked yet stays empty.
+  assert.deepEqual(easeItem({ ...it, max: 15, sets: [set(null, 10)] }).sets, [set(null, 8)]);
+  assert.deepEqual(easeItem({ ...it, sets: [] }).sets, []);
+});
+test('easeItem: sets already ticked stay, whichever way it is switched', () => {
+  const it = { ex: 'Squat', min: 6, max: 10, note: '', sets: [set(40, 9, true), set(40, 8), set(40, 7)] };
+  const easy = easeItem(it);
+  assert.deepEqual(easy.sets, [set(40, 9, true), set(40, 5)]);
+  const three = { ...it, sets: it.sets.map(s => ({ ...s, done: true })) };
+  assert.deepEqual(easeItem(three).sets, three.sets);
+  easy.sets[1].done = true;
+  const d = fullDraft({ made: 'x', date: 'x', name: 'A', easy: true, items: [easy] });
+  assert.deepEqual(d.items[0].sets, [set(40, 9, true), set(40, 5, true), set(40, 7)]);
+});
+test('easeDraft, fullDraft: on and off again gives the same workout', () => {
+  const d = makeDraft(plan[1], { exercises, index: indexSessions(sessions), today: '2026-12-12' });
+  const easy = easeDraft(d);
+  assert.equal(easy.easy, true);
+  assert.deepEqual(easy.items.map(i => i.sets.map(s => [s.w, s.r])), [[[7, 6], [7, 6]], [[40, 5]]]); // prettier-ignore
+  assert.deepEqual(fullDraft(easy), d);
+  assert.deepEqual(fullDraft(d), d); // already normal
+});
+
+test('makeDraft: until Sunday, workouts after an easier one start easier too', () => {
+  const easy = [...sessions, { ...sessions[0], id: 'e', date: '2026-12-14', easy: true }]; // a Monday
+  const on = (today, ...force) => makeDraft(plan[0], { exercises, index: indexSessions(easy), today }, ...force);
+  assert.equal(on('2026-12-16').easy, true);
+  assert.equal(on('2026-12-20').easy, true); // Sunday
+  assert.equal('easy' in on('2026-12-21'), false); // Monday
+  assert.equal('easy' in on('2026-12-16', false), false); // chosen on Today
+  assert.equal(on('2026-12-21', true).easy, true);
+});
+
+test("an easier session doesn't change the next normal target, under either setting", () => {
+  const easy = { id: 'e', date: '2026-12-11', name: 'Lower 1', easy: true, entries: [{ ex: 'Squat', sets: [[40, 5], [40, 5]] }] }; // prettier-ignore
+  for (const addWeight of ['all', 'first']) {
+    const next = list =>
+      draftItem(plan[0].items[0], { exercises, index: indexSessions(list), today: '2026-12-21', addWeight });
+    assert.deepEqual(next([...sessions, easy]), next(sessions));
+    assert.notDeepEqual(next([...sessions, { ...easy, easy: undefined }]), next(sessions));
+  }
+});
+test('an easier session still counts for the rotation and for days since the last session', () => {
+  const easy = indexSessions([...sessions, { ...sessions[1], id: 'e', date: '2026-12-15', easy: true }]);
+  assert.equal(nextPlan(plan, easy.sorted), 0); // after Lower 2
+  assert.equal(daysOff(easy, '2026-12-16'), 1);
+});
+
+test('draftItem: follows the progression setting', () => {
+  const list = [{ ...sessions[0], entries: [{ ex: 'Squat', sets: [[40, 10], [40, 7]] }] }]; // prettier-ignore
+  const ctx = { exercises, index: indexSessions(list), today: '2026-12-12' };
+  assert.equal(draftItem(plan[0].items[0], ctx).sets[0].w, 40);
+  assert.equal(draftItem(plan[0].items[0], { ...ctx, addWeight: 'first' }).sets[0].w, 42.5);
+});
+
+/* ---------- building today's workout ---------- */
 test('daysOff: days since the last session, 0 with none', () => {
   assert.equal(daysOff(indexSessions(sessions), '2026-12-22'), 12);
   assert.equal(daysOff(indexSessions([]), '2026-12-22'), 0);
