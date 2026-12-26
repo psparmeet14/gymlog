@@ -56,12 +56,12 @@ export function editExercise(state, name, { muscle, type, inc, also }) {
   return { ...state, exercises: { ...state.exercises, [name]: e } };
 }
 
-/** Why the workout at `pi` can't take this name, or null. @param {Workout[]} plan @param {number} pi @param {string} to @returns {string|null} */
+/** Why the workout at `pi` (-1 for a new one) can't take this name, or null. @param {Workout[]} plan @param {number} pi @param {string} to @returns {string|null} */
 export function workoutNameProblem(plan, pi, to) {
   if (!to.trim()) return 'Enter a name.';
   const clash = taken(
     plan.map(p => p.name),
-    plan[pi].name,
+    pi < 0 ? '' : plan[pi].name,
     to,
   );
   return clash ? `You already have a workout called ${clash}.` : null;

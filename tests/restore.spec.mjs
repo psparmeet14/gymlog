@@ -4,7 +4,7 @@ import { seed, readState, watchErrors, acceptDialogs, tab, chooseFile } from './
 
 test('a backup missing settings, body and exercises restores cleanly and every tab opens', async ({ page }) => {
   const errors = watchErrors(page);
-  acceptDialogs(page);
+  await acceptDialogs(page);
   await seed(page);
   await tab(page, 'plan');
   await chooseFile(page, 'thin.json', { v: 1, sessions: [{ id: 'b1', date: '2026-10-01', name: 'Upper body 1', entries: [{ ex: 'Barbell bench press', sets: [[40, 6]] }] }], plan: [] });

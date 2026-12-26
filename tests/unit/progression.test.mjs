@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   targetFor,
+  warmup,
   stepOffer,
   easeDraft,
   easeItem,
@@ -637,3 +638,17 @@ test('isStaleDraft: only an untouched workout from an earlier day is replaced', 
   ticked.items[0].sets[0].done = true;
   assert.equal(isStaleDraft(ticked, '2026-12-22'), false); // sets ticked
 });
+
+/* ---------- warm-up ---------- */
+const WARMUPS = [
+  ['dumbbells: 50% and 70%, to the nearest step', KG, 30, [[15, 10], [20, 4]]],
+  ['a barbell counts the bar: 80 kg in all is 40 and 56', BARBELL, 30, [[10, 10], [17.5, 4]]],
+  ['a light barbell warms up with the empty bar', BARBELL, 5, [[0, 10], [0, 4]].slice(0, 1)],
+  ['a stack, in whole plates', PLATES, 9, [[5, 10], [6, 4]]],
+  ['nothing lighter to warm up with', KG, 2.5, null],
+  ['the empty bar itself', BARBELL, 0, null],
+  ['no weight picked yet', KG, null, null],
+  ['bodyweight', BW, 10, null],
+  ['a hold', TIME, 0, null],
+]; // prettier-ignore
+for (const [name, info, w, want] of WARMUPS) test(`warmup: ${name}`, () => assert.deepEqual(warmup(info, w, 20), want));

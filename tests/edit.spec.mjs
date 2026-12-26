@@ -110,16 +110,17 @@ test('renaming a workout renames its past sessions, and the rotation keeps its p
   await seed(page); // the last session is Lower body 1, so Upper body 2 is next
   await expect(page.getByLabel('Workout', { exact: true })).toHaveValue('Upper body 2');
   await tab(page, 'plan');
-  const answers = ['Upper body 2', 'Legs'],
-    said = [];
-  page.on('dialog', d => {
-    said.push(d.message());
-    return d.type() === 'prompt' ? d.accept(answers.shift()) : d.accept();
-  });
   const rename = page.locator('.card', { hasText: 'Lower body 1' }).getByRole('button', { name: 'Rename' });
   await rename.click();
-  expect(said).toContain('You already have a workout called Upper body 2.');
-  await rename.click();
+  const sheet = page.locator('#ask'),
+    name = sheet.getByLabel('Name');
+  await expect(name).toHaveValue('Lower body 1');
+  await name.fill('Upper body 2');
+  await sheet.getByRole('button', { name: 'Rename' }).click();
+  await expect(sheet).toContainText('You already have a workout called Upper body 2.');
+  await name.fill(' Legs ');
+  await name.press('Enter');
+  await expect(sheet).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Legs', exact: true })).toBeVisible();
   const st = await readState(page);
   expect(st.sessions.map(s => s.name)).not.toContain('Lower body 1');
@@ -183,7 +184,7 @@ test('the lifts under Strength can be chosen, and keep their order', async ({ pa
 
 test('a crafted exercise name is only ever shown as text', async ({ page }) => {
   const XSS = '"><img src=x onerror="window.__xss=1">';
-  acceptDialogs(page);
+  await acceptDialogs(page);
   const st = JSON.parse(await seed(page));
   await startWith(
     page,

@@ -136,3 +136,10 @@ test('moveItem: one step up or down, and not past the ends', () => {
   assert.deepEqual(moveItem(l, 2, 1), l);
   assert.deepEqual(l, ['a', 'b', 'c']);
 });
+
+test('workoutNameProblem: a new workout (-1) needs a name nobody else has', () => {
+  const plan = [{ name: 'Legs', items: [] }];
+  assert.equal(workoutNameProblem(plan, -1, 'Arms'), null);
+  assert.equal(workoutNameProblem(plan, -1, ' '), 'Enter a name.');
+  assert.equal(workoutNameProblem(plan, -1, 'legs'), 'You already have a workout called Legs.');
+});

@@ -6,7 +6,7 @@ const rescueKeys = page => page.evaluate(() => Object.keys(localStorage).filter(
 const rescueValues = page => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('gymlog.rescue.')).map(k => localStorage.getItem(k)));
 
 test('partly readable data: nothing changes until "Continue with what can be read"', async ({ page }) => {
-  acceptDialogs(page);
+  await acceptDialogs(page);
   await seed(page, sampleSessions(3));
   const state = JSON.parse(await readRaw(page));
   state.sessions.push({ id: 'bad', date: 'not a date', entries: [] });
@@ -22,13 +22,13 @@ test('partly readable data: nothing changes until "Continue with what can be rea
   expect(await rescueValues(page)).toEqual([raw]);
 });
 
-test('start fresh asks twice and keeps the unreadable data aside, downloadable from Backup', async ({ page }) => {
-  const seen = acceptDialogs(page);
+test('start fresh asks once and keeps the unreadable data aside, downloadable from Backup', async ({ page }) => {
+  const seen = await acceptDialogs(page);
   const damaged = '{"v":1,"sessions":[{"id":"s1"';
   await startWith(page, damaged);
   await page.getByRole('button', { name: 'Start fresh' }).click();
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-  expect(seen).toHaveLength(2);
+  expect(seen).toEqual([expect.stringMatching(/^Start with an empty log\? The unreadable data stays/)]);
   expect(JSON.parse(await readRaw(page)).sessions).toEqual([]);
   expect(await rescueValues(page)).toEqual([damaged]);
   await tab(page, 'plan');
@@ -46,7 +46,7 @@ test('download the saved data gives back exactly what is stored', async ({ page 
 });
 
 test('a backup file can be restored from the recovery screen', async ({ page }) => {
-  acceptDialogs(page);
+  await acceptDialogs(page);
   await startWith(page, 'garbage');
   await chooseFile(page, 'backup.json', { app: 'gymlog', v: 1, sessions: [{ id: 'k', date: '2026-10-01', name: 'Upper body 1', entries: [] }] });
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();

@@ -5,6 +5,8 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { iso, weekStart } from '../src/core/dates.js';
+import { allCalendarFiles } from '../src/core/calendar.js';
 import { stampedSw } from '../tools/shell.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -20,12 +22,20 @@ const TYPES = {
   '.svg': 'image/svg+xml',
   '.md': 'text/markdown; charset=utf-8',
 };
+// The build writes these files; here they are made on the way out.
+const CALENDAR = new Map(
+  allCalendarFiles(weekStart(iso(new Date())), Date.now()).map(f => [join(ROOT, f.path), f.text]),
+);
 
 createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   const file = normalize(join(ROOT, path.endsWith('/') ? path + 'index.html' : path));
   if (!file.startsWith(ROOT.endsWith(sep) ? ROOT : ROOT + sep)) {
     res.writeHead(403).end();
+    return;
+  }
+  if (CALENDAR.has(file)) {
+    res.writeHead(200, { 'Content-Type': 'text/calendar' }).end(CALENDAR.get(file)); // as GitHub Pages serves them
     return;
   }
   try {

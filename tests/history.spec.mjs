@@ -9,16 +9,14 @@ async function deleteNewest(page) {
 }
 
 test('a deleted session comes back with Undo, exactly as it was', async ({ page }) => {
-  let asked = false;
-  page.on('dialog', d => { asked = true; d.dismiss(); });
   const before = await seed(page);
   await deleteNewest(page);
   await expect(page.locator('#toast')).toContainText('Deleted');
+  await expect(page.locator('#ask')).toBeHidden();
   expect(JSON.parse(await readRaw(page)).sessions).toHaveLength(JSON.parse(before).sessions.length - 1);
   await page.locator('#toast').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => readRaw(page)).toBe(before);
   await expect(page.locator('#toast')).toBeHidden();
-  expect(asked).toBe(false);
 });
 
 test('after 8 seconds the Undo goes away and the deletion stays', async ({ page }) => {

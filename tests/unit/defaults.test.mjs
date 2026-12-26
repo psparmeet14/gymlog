@@ -7,7 +7,15 @@ test('fresh: a valid, empty log with the default plan', () => {
   const st = fresh();
   assert.equal(st.v, VERSION);
   assert.deepEqual([st.sessions, st.body, st.draft], [[], [], null]);
-  assert.deepEqual(st.settings, { bar: 20, target: 4, protein: 130, key: DEFAULT_KEY, addWeight: 'all' });
+  assert.deepEqual(st.settings, {
+    bar: 20,
+    target: 4,
+    protein: 130,
+    key: DEFAULT_KEY,
+    addWeight: 'all',
+    sound: true,
+    awake: true,
+  });
   const r = normalize(structuredClone(st), fresh());
   assert.deepEqual([r.ok, r.dropped], [true, {}]);
   assert.equal(JSON.stringify(r.state), JSON.stringify(st));

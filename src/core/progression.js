@@ -173,6 +173,23 @@ export function stepOffer(it, info, history, when) {
   return ok ? num(w + info.inc) : null;
 }
 
+/**
+ * Lighter sets before the first exercise: half of today's weight for 10 reps, then 70% for 4, to the nearest weight step.
+ * Null when there is nothing lighter to lift: no weight yet, a bodyweight exercise, a hold or an already light weight.
+ * @param {{ type: ExInfo['type'], inc: number }} info @param {number|null} w  today's weight as logged (per side for barbell)
+ * @param {number} bar  bar weight in kg
+ * @returns {[number, number][]|null}  weight as logged, and reps
+ */
+export function warmup({ type, inc }, w, bar) {
+  if (!w || type === 'bw' || type === 'time') return null;
+  const part = share =>
+    type === 'barbell' ? Math.max(0, roundTo((share * (2 * w + bar) - bar) / 2, inc)) : roundTo(share * w, inc);
+  const a = part(0.5),
+    b = part(0.7);
+  if (a >= w) return null;
+  return b > a && b < w ? [[a, 10], [b, 4]] : [[a, 10]]; // prettier-ignore
+}
+
 /** Days since the last logged session, 0 when there is none. @param {Index} index @param {string} today */
 export const daysOff = (index, today) => {
   const l = lastDate(index);

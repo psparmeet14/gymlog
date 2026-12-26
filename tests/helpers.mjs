@@ -49,10 +49,23 @@ export function watchErrors(page) {
   return errors;
 }
 
-/** Accepts every confirm/alert, recording their messages. */
-export function acceptDialogs(page) {
+/** Says yes to every question in a sheet. Returns a list that fills with the questions and the messages (toasts), in order. */
+export async function acceptDialogs(page) {
   const seen = [];
-  page.on('dialog', d => { seen.push(d.message()); d.accept(); });
+  await page.exposeFunction('__said', text => { seen.push(text); });
+  const watch = () => {
+    new MutationObserver(changes => {
+      const ask = document.querySelector('#ask');
+      if (ask && ask.open && !ask.querySelector('input')) {
+        window.__said([...ask.querySelectorAll('h2, p')].map(x => x.textContent).join(' '));
+        ask.querySelector('button.primary').click();
+      }
+      const said = changes.find(c => c.target.id === 'toast' && c.addedNodes.length);
+      if (said) window.__said(said.target.querySelector('span').textContent);
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+  };
+  await page.addInitScript(watch);
+  await page.evaluate(watch);
   return seen;
 }
 
@@ -74,7 +87,7 @@ export async function restoreSnapshot(page, reason) {
   await box.locator('.snap', { hasText: reason }).first().getByRole('button', { name: 'Restore' }).click();
 }
 
-/** Plan → Erase all data, accepting both questions (needs acceptDialogs). */
+/** Plan → Erase all data, saying yes (needs acceptDialogs). */
 export async function eraseAll(page) {
   await tab(page, 'plan');
   await page.getByRole('button', { name: 'Erase all data' }).click();

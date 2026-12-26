@@ -7,8 +7,9 @@ import { doneCount } from '../core/progression.js';
 import * as store from '../store.js';
 import { S, commit, setState, rescueKeys, rescued, snapshotNow, readBackup, NOT_GYMLOG, backupInfo } from '../store.js';
 import { today } from '../clock.js';
-import { $, esc, fmtDate, fmtStamp, plural, download, ui, render } from './common.js';
+import { $, esc, fmtDate, fmtStamp, plural, download, saveFile, isIOS, isStandalone, ui, render } from './common.js';
 import { toast } from './toast.js';
+import { ask } from './ask.js';
 
 /** @type {'protected'|'installed'|'at-risk'|null} */
 let storageState = null;
@@ -25,7 +26,7 @@ store.onChange(what => {
     storageState = store.persisted ? 'protected' : isIOS() && isStandalone() ? 'installed' : 'at-risk';
     const el = $('#storage');
     if (el) el.innerHTML = storageHtml();
-  } else if (what === 'saveFailed') alert('Could not save: storage is full or blocked.');
+  } else if (what === 'saveFailed') toast('Could not save: storage is full or blocked.', 'OK', undefined, 0);
 });
 
 /**
@@ -34,7 +35,7 @@ store.onChange(what => {
  */
 export async function replaceAll(state, reason) {
   if (store.recovery) {
-    if (!leaveRecovery()) return false;
+    if (!(await leaveRecovery())) return false;
   } else await snapshotNow(reason);
   setState(state);
   ui.open = null;
@@ -45,12 +46,15 @@ export async function replaceAll(state, reason) {
   return true;
 }
 /** Asks before leaving the recovery screen when no copy of the unreadable data could be kept. */
-export function leaveRecovery() {
+export async function leaveRecovery() {
   if (
     !rescued(store.recovery.raw) &&
-    !confirm(
-      'There was no room to keep a copy of the unreadable data on this device. To keep it, press Cancel and use Download first. Press OK to continue without it.',
-    )
+    !(await ask({
+      title: 'Continue without a copy?',
+      text: 'There was no room to keep a copy of the unreadable data on this device. To keep it, press Cancel and use Download first.',
+      ok: 'Continue',
+      danger: true,
+    }))
   )
     return false;
   store.clearRecovery();
@@ -71,11 +75,6 @@ export function backupLine() {
 }
 
 /* ---------- storage status ---------- */
-const isIOS = () =>
-  /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const isStandalone = () =>
-  /** @type {any} */ (navigator).standalone === true ||
-  (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 function storageHtml() {
   const text =
     {
@@ -133,7 +132,7 @@ export async function importData(obj) {
   if (GymlogData.fileKind(obj) === 'history') {
     const h = store.readHistory(obj);
     if (store.recovery) {
-      if (!leaveRecovery()) return null;
+      if (!(await leaveRecovery())) return null;
     } else await snapshotNow('Before importing');
     store.addHistory(h, doneCount);
     return `Imported ${plural(h.sessions.length, 'session')}.` + leftOut(h.dropped);
@@ -144,9 +143,11 @@ export async function importData(obj) {
   if (
     !store.recovery &&
     S.sessions.length &&
-    !confirm(
-      `Replace everything on this device with the backup (${plural(n, 'session')})? Your current data is kept under Earlier versions first.`,
-    )
+    !(await ask({
+      title: `Replace everything with this backup (${plural(n, 'session')})?`,
+      text: 'Your current data is kept under Earlier versions first.',
+      ok: 'Replace',
+    }))
   )
     return null;
   if (!(await replaceAll(r.state, 'Before restoring a backup'))) return null;
@@ -155,19 +156,7 @@ export async function importData(obj) {
 
 export const actions = {
   async export() {
-    const name = `gymlog-backup-${today()}.json`,
-      text = store.backupText();
-    let shared = false;
-    try {
-      const file = new File([text], name, { type: 'application/json' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file] });
-        shared = true;
-      }
-    } catch (e) {
-      if (e && e.name === 'AbortError') return;
-    }
-    if (!shared) download(name, text);
+    if (!(await saveFile(`gymlog-backup-${today()}.json`, store.backupText()))) return;
     store.markBackedUp();
     ui.flashBackup = false;
     render();
@@ -176,15 +165,17 @@ export const actions = {
     $('#file').click();
   },
   async reset() {
-    if (!confirm('Erase every session, body entry and plan change on this device?')) return;
-    if (
-      !confirm(
+    const yes = await ask({
+      title: 'Erase all data?',
+      text: `This erases every session, body entry and plan change on this device. ${
         store.snapsOk
-          ? 'Erase now? You can bring it back from Earlier versions on this page.'
-          : 'This cannot be undone. Erase?',
-      )
-    )
-      return;
+          ? 'You can bring it back from Earlier versions on this page.'
+          : "It can't be undone, because this browser can't keep earlier versions. Export a backup first."
+      }`,
+      ok: 'Erase',
+      danger: true,
+    });
+    if (!yes) return;
     await snapshotNow('Before erasing');
     setState(fresh());
     ui.flash = null;
@@ -195,7 +186,7 @@ export const actions = {
   async snaprestore(b) {
     const snap = await store.getSnapshot(+b.dataset.id);
     if (!snap) {
-      alert('That copy is no longer there.');
+      toast('That copy is no longer there.');
       store.refreshSnaps();
       return;
     }
@@ -207,14 +198,16 @@ export const actions = {
     }
     const r = readBackup(obj);
     if (!r.ok) {
-      alert(r.message === NOT_GYMLOG ? "That copy can't be read, so nothing was changed." : r.message);
+      toast(r.message === NOT_GYMLOG ? "That copy can't be read, so nothing was changed." : r.message);
       return;
     }
     if (
       !store.recovery &&
-      !confirm(
-        `Replace your data with the copy from ${fmtStamp(snap.at)} (${plural(r.state.sessions.length, 'session')})? Your current data is kept under Earlier versions first.`,
-      )
+      !(await ask({
+        title: `Go back to the copy from ${fmtStamp(snap.at)} (${plural(r.state.sessions.length, 'session')})?`,
+        text: 'Your current data is kept under Earlier versions first.',
+        ok: 'Restore',
+      }))
     )
       return;
     if (await replaceAll(r.state, 'Before restoring an earlier version')) {
@@ -238,11 +231,17 @@ export const actions = {
       json ? 'application/json' : 'text/plain',
     );
   },
-  rescuerm(b) {
-    if (confirm("Delete this copy of the unreadable data? It can't be brought back.")) {
-      store.removeRescue(b.dataset.k);
-      render();
-    }
+  async rescuerm(b) {
+    const k = b.dataset.k;
+    const yes = await ask({
+      title: 'Delete this copy of the unreadable data?',
+      text: "It can't be brought back.",
+      ok: 'Delete',
+      danger: true,
+    });
+    if (!yes) return;
+    store.removeRescue(k);
+    render();
   },
   async install() {
     const e = installEvt;
@@ -267,17 +266,17 @@ $('#file').addEventListener('change', async e => {
   try {
     obj = JSON.parse(await f.text());
   } catch (err) {
-    alert(NOT_GYMLOG);
+    toast(NOT_GYMLOG);
     return;
   }
   try {
     const msg = await importData(obj);
     if (msg) {
       render();
-      alert(msg);
+      toast(msg);
     }
   } catch (err) {
-    alert(err.message);
+    toast(err.message);
   }
 });
 
