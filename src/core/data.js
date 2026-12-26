@@ -5,7 +5,7 @@
 /**
  * The saved data. Everything is stored under one localStorage key; see CLAUDE.md for the rules.
  * @typedef {'barbell'|'kg'|'plates'|'bw'|'time'} ExerciseType  How an exercise is logged.
- * @typedef {{ muscle: string, type: ExerciseType, inc?: number }} Exercise  `inc` replaces the usual weight step.
+ * @typedef {{ muscle: string, type: ExerciseType, inc?: number, also?: string[] }} Exercise  `inc` replaces the usual weight step. `also`: helper muscles, counted as half a set.
  * @typedef {[number, number, ...any[]]} LoggedSet  [weight, reps]. Barbell: kg per side. Timed: reps holds seconds. Bodyweight: added kg.
  * @typedef {{ ex: string, sets: LoggedSet[], raw?: string, est?: boolean }} Entry  One exercise in a session. `raw`: the text it was imported from.
  * @typedef {{ id: string, date: string, name: string, entries: Entry[], approx?: boolean }} Session  `date` is a local 'YYYY-MM-DD'.
@@ -20,7 +20,7 @@
  * @typedef {Record<string, number>} Dropped  Records left out, counted by kind ('sessions', 'sets', …).
  */
 
-const VERSION = 1; // version of the saved data this code writes
+const VERSION = 2; // version of the saved data this code writes
 const MUSCLES = [
   'Chest',
   'Back',
@@ -35,8 +35,32 @@ const MUSCLES = [
 ];
 const TYPES = ['barbell', 'kg', 'plates', 'bw', 'time'];
 
-/* Each entry upgrades data from version n to n + 1. None yet: version 1 is the first. */
-const MIGRATIONS = {};
+/* Each entry upgrades data from version n to n + 1. A step never changes once it has shipped. */
+const MIGRATIONS = {
+  // Version 2 added helper muscles (`also`). The exercises the app comes with get theirs; the person's own start with none.
+  1: s => {
+    const presses = ['Barbell bench press', 'Incline DB press', 'DB bench press', 'Seated DB press'],
+      pulls = ['Seated machine row', 'Pull-ups', 'One-arm DB row'],
+      squats = ['Back squat', 'Bulgarian split squat', 'Leg press'];
+    const helper = name =>
+      presses.includes(name)
+        ? 'Triceps'
+        : pulls.includes(name)
+          ? 'Biceps'
+          : squats.includes(name)
+            ? 'Hamstrings & glutes'
+            : name === 'Deadlift'
+              ? 'Back'
+              : null;
+    if (!isObj(s.exercises)) return { ...s, v: 2 };
+    const exercises = {};
+    for (const [name, e] of Object.entries(s.exercises)) {
+      const m = helper(name);
+      exercises[name] = m && isObj(e) && e.muscle !== m && !('also' in e) ? { ...e, also: [m] } : e;
+    }
+    return { ...s, v: 2, exercises };
+  },
+};
 
 const isObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 /** @param {any} s  true for a real local calendar day as 'YYYY-MM-DD'. */
@@ -171,6 +195,10 @@ function cleanPlan(list, drop) {
   }
   return out;
 }
+/** Helper muscles: known ones, once each, without the main muscle. @param {any[]} list @param {string} muscle @returns {string[]} */
+const cleanHelpers = (list, muscle) => [
+  ...new Set(list.filter(m => MUSCLES.includes(m) && m !== muscle && m !== 'Other')),
+];
 function cleanExercises(obj, drop) {
   const out = {};
   for (const [name, e] of Object.entries(obj)) {
@@ -185,6 +213,8 @@ function cleanExercises(obj, drop) {
     };
     if ('inc' in c && okNum(c.inc) === null) delete c.inc;
     else if ('inc' in c) c.inc = okNum(c.inc);
+    if (Array.isArray(c.also)) c.also = cleanHelpers(c.also, c.muscle);
+    else delete c.also;
     out[name] = c;
   }
   return out;
@@ -348,6 +378,7 @@ export {
   normalize,
   cleanHistory,
   cleanExerciseMap,
+  cleanHelpers,
   fileKind,
   versionOf,
   isDate,

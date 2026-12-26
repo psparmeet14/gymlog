@@ -11,22 +11,22 @@ export const SET_TARGET = 10; // hard sets per muscle per week
 /** Muscles shown in the hard-sets card; the first five are checked for low volume. */
 export const VOLUME_ROWS = ['Chest', 'Back', 'Shoulders', 'Quads', 'Hamstrings & glutes', 'Biceps', 'Triceps'];
 
-/** @type {Record<string, [string, ExerciseType]>} */
+/** Main muscle, how it is logged and, for some, the helper muscles. @type {Record<string, [string, ExerciseType, string[]?]>} */
 export const DEFAULT_EX = {
-  'Barbell bench press': ['Chest', 'barbell'],
-  'Incline DB press': ['Chest', 'kg'],
-  'DB bench press': ['Chest', 'kg'],
-  'Seated machine row': ['Back', 'plates'],
-  'Pull-ups': ['Back', 'bw'],
-  'One-arm DB row': ['Back', 'kg'],
-  'Seated DB press': ['Shoulders', 'kg'],
+  'Barbell bench press': ['Chest', 'barbell', ['Triceps']],
+  'Incline DB press': ['Chest', 'kg', ['Triceps']],
+  'DB bench press': ['Chest', 'kg', ['Triceps']],
+  'Seated machine row': ['Back', 'plates', ['Biceps']],
+  'Pull-ups': ['Back', 'bw', ['Biceps']],
+  'One-arm DB row': ['Back', 'kg', ['Biceps']],
+  'Seated DB press': ['Shoulders', 'kg', ['Triceps']],
   'Lateral raise': ['Shoulders', 'kg'],
   'Face pulls': ['Shoulders', 'plates'],
-  'Back squat': ['Quads', 'barbell'],
-  'Bulgarian split squat': ['Quads', 'kg'],
-  'Leg press': ['Quads', 'kg'],
+  'Back squat': ['Quads', 'barbell', ['Hamstrings & glutes']],
+  'Bulgarian split squat': ['Quads', 'kg', ['Hamstrings & glutes']],
+  'Leg press': ['Quads', 'kg', ['Hamstrings & glutes']],
   'Leg extension': ['Quads', 'plates'],
-  Deadlift: ['Hamstrings & glutes', 'barbell'],
+  Deadlift: ['Hamstrings & glutes', 'barbell', ['Back']],
   'Leg curl': ['Hamstrings & glutes', 'plates'],
   'Barbell curl': ['Biceps', 'kg'],
   'Triceps pushdown': ['Triceps', 'plates'],
@@ -90,7 +90,8 @@ export const DEFAULT_KEY = ['Barbell bench press', 'Back squat', 'Deadlift', 'Se
 /** A new, empty log with the default plan. @returns {State} */
 export function fresh() {
   const exercises = {};
-  for (const [n, [muscle, type]] of Object.entries(DEFAULT_EX)) exercises[n] = { muscle, type };
+  for (const [n, [muscle, type, also]] of Object.entries(DEFAULT_EX))
+    exercises[n] = also ? { muscle, type, also: [...also] } : { muscle, type };
   return {
     v: VERSION,
     settings: { bar: 20, target: 4, protein: 130, key: [...DEFAULT_KEY] },

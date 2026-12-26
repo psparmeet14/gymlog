@@ -37,7 +37,10 @@ test('the default plan only uses known exercises, and key lifts are in it', () =
   const planned = new Set(DEFAULT_PLAN.flatMap(w => w.items.map(i => i.ex)));
   for (const ex of planned) assert.ok(DEFAULT_EX[ex], ex);
   for (const ex of DEFAULT_KEY) assert.ok(planned.has(ex), ex);
-  for (const [muscle, type] of Object.values(DEFAULT_EX)) assert.ok(MUSCLES.includes(muscle) && type in INC);
+  for (const [muscle, type, also = []] of Object.values(DEFAULT_EX)) {
+    assert.ok(MUSCLES.includes(muscle) && type in INC);
+    assert.ok(also.every(m => MUSCLES.includes(m) && m !== muscle));
+  }
   for (const m of VOLUME_ROWS) assert.ok(MUSCLES.includes(m), m);
   assert.equal(SET_TARGET, 10);
 });

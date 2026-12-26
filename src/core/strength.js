@@ -4,7 +4,7 @@ import { INC } from './defaults.js';
 import { num } from './numbers.js';
 /** @import { Exercise, ExerciseType, LoggedSet } from './data.js' */
 /**
- * @typedef {{ muscle: string, type: ExerciseType, inc: number }} ExInfo  An exercise with its weight step filled in.
+ * @typedef {{ muscle: string, type: ExerciseType, inc: number, also: string[] }} ExInfo  An exercise with its weight step and helper muscles filled in.
  * @typedef {{ v: number, w: number, r: number }} Best  A set and its score.
  * @typedef {{ date: string, est?: boolean, v: number, w: number, r: number }} Point  The best set of one session.
  * @typedef {{ date: string, sets: LoggedSet[], est?: boolean }} ExHistory  One session of one exercise.
@@ -17,8 +17,9 @@ import { num } from './numbers.js';
  * @returns {ExInfo}
  */
 export function exInfo(exercises, name) {
+  /** @type {Exercise} */
   const e = exercises[name] || { muscle: 'Other', type: 'kg' };
-  return { muscle: e.muscle, type: e.type, inc: e.inc != null ? e.inc : INC[e.type] };
+  return { muscle: e.muscle, type: e.type, inc: e.inc != null ? e.inc : INC[e.type], also: e.also || [] };
 }
 /**
  * One number per set: estimated 1-rep max (Epley, reps capped at 12), or reps / seconds for bodyweight and timed exercises.
