@@ -39,6 +39,10 @@ function offer(worker) {
 }
 /** @param {ServiceWorker} worker */
 function switchTo(worker) {
+  if (worker.state !== 'installed') {
+    location.reload(); // it already took over (Reload was tapped in another tab), or a newer one replaced it
+    return;
+  }
   reloading = true;
   worker.postMessage('skipWaiting'); // the page reloads when the new version takes over (controllerchange)
 }
