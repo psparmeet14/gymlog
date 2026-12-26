@@ -1,0 +1,11 @@
+# The Phase 1 browser tests stay exactly as they were: they are the proof that Phase 2 changed no behaviour.
+tests/*.spec.mjs
+!tests/offline.spec.mjs
+tests/helpers.mjs
+
+# Prose and generated files.
+*.md
+package-lock.json
+_site/
+test-results/
+playwright-report/

@@ -6,24 +6,34 @@ The plan for the app lives in `docs/ROADMAP.md`. Work is done one phase at a tim
 
 ## Commands
 
-- `npm install` once, then `npm test` runs the browser tests (Playwright, Chromium at phone size).
-- `npm run serve` serves the app at http://localhost:4173 for trying it by hand.
-- CI (`.github/workflows/test.yml`) runs the tests on every push and pull request.
+- `npm install` once, then `npm test` runs everything: the type check, the unit tests and the browser tests.
+  - `npm run typecheck`: `tsc` over the JSDoc types (`tsconfig.json` for `src/`, `tsconfig.sw.json` for `sw.js`). Nothing is compiled.
+  - `npm run test:unit`: Node's test runner on `tests/unit/`. Fails below 100% line and function coverage of `src/core/`.
+  - `npm run test:browser`: Playwright, Chromium at phone size.
+- `npm run serve` serves the app at http://localhost:4173 for trying it by hand. A changed file shows "Update ready" on the next load.
+- `npm run build` copies the shipped files to `_site/` with the service worker's version filled in. The workflow deploys that.
+- CI (`.github/workflows/test.yml`) runs all three checks on every push and pull request, and deploys to GitHub Pages from `main` only when they pass.
 
 ## Files
 
 - `index.html`, `styles.css`: the page.
-- `data.js`: rules for saved data. Validation (`normalize`), migration between data versions, file detection. Pure functions; every way data enters the app goes through them.
-- `snapshots.js`: earlier versions of the data in IndexedDB.
-- `app.js`: everything else (startup, screens, actions).
-- `sw.js`: offline support. Its `SHELL` list must name every file the app loads.
-- `tests/`: browser tests and a small static server for them.
+- `src/main.js`: the entry point. Connects the page, loads the saved data, draws the first screen.
+- `src/core/`: pure functions. No page, no storage, no clock (today's date is passed in); `tests/unit/purity.test.mjs` enforces it.
+  - `data.js`: the saved data's types (`State`, `Session`, `Entry`, `PlanItem`, `Exercise`, …), validation (`normalize`), migration, file detection. Every way data enters the app goes through it.
+  - `dates.js`, `numbers.js`, `defaults.js` (starting plan and settings), `strength.js` (scores and formatting), `progression.js` (`targetFor`, today's workout), `analysis.js` (`hardSets`, `weekCounts`, `trend`, `stalled`, `insights`).
+- `src/store.js`: load, save, earlier versions, kept-aside data, backup bookkeeping. Reports changes with `onChange`; never touches the page.
+- `src/snapshots.js`: earlier versions of the data in IndexedDB.
+- `src/clock.js`: the only place that reads the clock.
+- `src/ui/`: the only code that touches the page. One module per screen (`today`, `progress`, `history`, `plan`, `recovery`), shared pieces (`common`, `log`, `charts`, `dialog`, `toast`, `backup`, `update`), and `app.js`, which draws the screens and routes events.
+- `sw.js`: offline support, cache first. Its `SHELL` list must name every file the app loads (`tests/unit/shell.test.mjs` checks it). `VERSION` stays `'dev'` in the source; the build fills it in.
+- `tools/`: the shipped-file list, version hash and build. Development only.
+- `tests/`: browser tests (`*.spec.mjs`), unit tests (`unit/`) and a small static server for them.
 
 ## Rules for every phase
 
 1. Existing data survives every change. A change to the shape of saved data needs a version bump, a migration and a test that loads old data.
 2. No framework, no bundler, no runtime dependencies. Tools used only for development (tests, type checks) are fine.
-3. The app works offline. Every new file the app loads goes into the service worker's cache list.
+3. The app works offline. Every new file the app loads goes into the service worker's cache list. Pure logic goes in `src/core/` with unit tests.
 4. Phone first: design at 390 px wide, in light and dark, with touch targets of at least 44 px.
 5. Plain words on screen. Every number has a label, and anything calculated can say how.
 6. Never change someone's plan, settings or history unless they asked.
@@ -32,7 +42,7 @@ The plan for the app lives in `docs/ROADMAP.md`. Work is done one phase at a tim
 
 ## Data notes
 
-- Everything is saved under the localStorage key `gymlog.v1` as `{ v, settings, exercises, plan, sessions, body, draft }`. The key name never changes; the data's version is `v` (`GymlogData.VERSION` in `data.js`).
+- Everything is saved under the localStorage key `gymlog.v1` as `{ v, settings, exercises, plan, sessions, body, draft }`. The key name never changes; the data's version is `v` (`VERSION` in `src/core/data.js`).
 - A set is `[weight, reps]`. For `barbell` exercises the weight is per side (total = 2 × weight + bar). For `time` exercises `reps` holds seconds. For `bw` exercises the weight is added load.
 - Dates are local calendar days stored as `YYYY-MM-DD`. Don't use `toISOString()` for them; it shifts the day near midnight.
 - Other storage, never part of a backup:
@@ -40,5 +50,5 @@ The plan for the app lives in `docs/ROADMAP.md`. Work is done one phase at a tim
   - `gymlog.rescue.<ms>` (localStorage): saved text the app couldn't use, kept untouched (newest 3).
   - IndexedDB database `gymlog`, store `snapshots`: `{ id, kind: 'auto'|'event', reason, data, sessions, at }`, where `data` is the exact saved text. Newest 10 `auto` and 5 `event` kept.
 - Startup never writes `gymlog.v1` when it can't use the saved data completely (unparseable, unknown shape, records it would drop, or a newer version). It shows the recovery screen instead.
-- To change the data's shape: bump `VERSION` in `data.js`, add a step to `MIGRATIONS` (from the old version to the next), and add a test that loads old data. Startup keeps a snapshot before saving migrated data.
+- To change the data's shape: bump `VERSION` in `src/core/data.js`, add a step to `MIGRATIONS` (from the old version to the next), and add a test that loads old data. Startup keeps a snapshot before saving migrated data.
 - Backup files are the state plus `app: "gymlog"` and `exportedAt`. Files without those still import.
