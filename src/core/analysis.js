@@ -53,14 +53,15 @@ export function weekCounts(dates, today, n) {
 }
 /**
  * Training days in the last 4 full weeks (Monday to Sunday), this week not counted.
- * @param {string[]} dates  distinct training days
+ * `covered`: the log goes back to the first of those days, so the average is fair.
+ * @param {string[]} dates  distinct training days, oldest first
  * @param {string} today
  */
 export function attendance(dates, today) {
   const from = addDays(weekStart(today), -28),
     to = addDays(from, 27),
     days = dates.filter(d => d >= from && d <= to).length;
-  return { days, perWeek: days / 4, from, to };
+  return { days, perWeek: days / 4, from, to, covered: dates.length > 0 && dates[0] <= from };
 }
 /** What a helper muscle gets for each set. */
 const HELPER_CREDIT = 0.5;
@@ -208,6 +209,7 @@ function attendanceAdvice(S, index, today) {
       why: `Your last logged session was on ${formatDay(last, +today.slice(0, 4))}. This shows after 6 days without one. After 14 days your targets start lower, so you can ease back in.`,
       action,
     };
+  if (!a.covered) return null; // a new log: the average would count weeks before it began
   const counted = `You trained on ${days(a.days)} in the last 4 full weeks, Monday to Sunday, which is ${avg} a week.`;
   if (a.perWeek < 3)
     return {
@@ -298,6 +300,7 @@ function bodyAdvice(S, today) {
 }
 /**
  * Up to three things to do next, most important first. Low volume isn't listed when missed sessions explain it.
+ * Advice from the 4-week average waits until the log covers those weeks.
  * @param {State} state
  * @param {Index} index  indexSessions(state.sessions)
  * @param {string} today
@@ -313,19 +316,25 @@ export function insights(state, index, today) {
         action: 'workout',
       },
     ];
-  const often = attendanceAdvice(state, index, today);
+  const often = attendanceAdvice(state, index, today),
+    { covered, perWeek } = attendance(index.dates, today),
+    n = index.sorted.length;
   const out = [
     often,
-    often ? null : volumeAdvice(state, index, today),
+    often || !covered ? null : volumeAdvice(state, index, today),
     stallAdvice(state, index, today),
     bodyAdvice(state, today),
   ].filter(x => x !== null);
   if (out.length) return out.slice(0, 3);
   return [
     {
-      t: `On track: ${attendance(index.dates, today).perWeek.toFixed(1)} sessions a week`,
+      t: covered
+        ? `On track: ${perWeek.toFixed(1)} sessions a week`
+        : `On track: ${n} session${n === 1 ? '' : 's'} logged so far`,
       d: "Follow today's targets: more reps first, then more weight.",
-      why: 'You train about as often as you planned, no muscle is far behind its planned sets, no lift under Strength is stuck, and your weight and protein are logged.',
+      why: covered
+        ? 'You train about as often as you planned, no muscle is far behind its planned sets, no lift under Strength is stuck, and your weight and protein are logged.'
+        : 'No lift under Strength is stuck, and your weight and protein are logged. Advice on sessions a week and planned sets starts once your log covers 4 full weeks, Monday to Sunday.',
       action: null,
     },
   ];

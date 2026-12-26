@@ -8,6 +8,7 @@ const NAMES = ['Upper body 1', 'Lower body 1', 'Upper body 2', 'Lower body 2'];
 async function train(page, perWeek, change = st => st) {
   await page.clock.install({ time: NOW });
   const st = JSON.parse(await seed(page, []));
+  st.sessions.push({ id: 'before', date: daysAgo(30, NOW), name: 'Before', entries: [] }); // the log covers all 4 weeks
   let n = 0;
   for (let week = 4; week >= 1; week--)
     for (let i = 0; i < perWeek; i++, n++) {
@@ -69,6 +70,16 @@ test('the first item also shows on Today, under the heading, but not while editi
   await page.getByRole('button', { name: 'Edit' }).click();
   await expect(page.locator('h1')).toHaveText('Edit session');
   await expect(page.locator('.next')).toHaveCount(0);
+});
+
+test('the day after a first workout, Today says nothing about sessions a week', async ({ page }) => {
+  await seed(page, [
+    { id: 'a', date: daysAgo(1), name: 'Upper body 1', entries: [{ ex: 'Back squat', sets: [[40, 8]] }] },
+  ]);
+  await expect(page.locator('.next')).toContainText('Weight and waist: not logged yet');
+  await tab(page, 'progress');
+  await expect(items(page)).toHaveCount(1);
+  await expect(items(page)).not.toContainText(/sessions a week|planned/);
 });
 
 test('Today has no button for the workout it already shows', async ({ page }) => {

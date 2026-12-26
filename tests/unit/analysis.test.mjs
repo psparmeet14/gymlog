@@ -105,8 +105,21 @@ test('plannedSets: sets across the rotation × sessions a week ÷ workouts, dire
 test('attendance: training days a week over the last 4 full weeks', () => {
   // Wednesday 23 Dec: the 4 full weeks are 23 Nov to 20 Dec
   const dates = ['2026-11-22', '2026-11-23', '2026-12-05', '2026-12-20', '2026-12-21'];
-  assert.deepEqual(attendance(dates, '2026-12-23'), { days: 3, perWeek: 0.75, from: '2026-11-23', to: '2026-12-20' });
-  assert.deepEqual(attendance([], '2026-12-23').perWeek, 0);
+  assert.deepEqual(attendance(dates, '2026-12-23'), {
+    days: 3,
+    perWeek: 0.75,
+    from: '2026-11-23',
+    to: '2026-12-20',
+    covered: true,
+  });
+  assert.equal(attendance([], '2026-12-23').perWeek, 0);
+  // Only a log that goes back to the first Monday has a fair average.
+  for (const [first, covered] of [
+    ['2026-11-23', true],
+    ['2026-11-24', false],
+  ])
+    assert.equal(attendance([first, '2026-12-05'], '2026-12-23').covered, covered, first);
+  assert.equal(attendance([], '2026-12-23').covered, false);
 });
 
 test('volume: per muscle, the last 7 days, the average over the last 4 full weeks and the plan', () => {
@@ -186,8 +199,9 @@ test('bodyStats: latest values, change against 3+ weeks earlier, protein days th
 /* ---------- insights ---------- */
 const TODAY = '2026-12-21'; // a Monday; the last 4 full weeks are 23 Nov to 20 Dec
 const day = (week, i) => addDays('2026-11-23', week * 7 + i);
-/** Sessions from the default plan, in rotation: `counts[w]` in full week w, every other day up to Sunday. `sets(item, n)` gives an exercise's sets in session n. */
+/** Sessions from the default plan, in rotation: `counts[w]` in full week w, every other day up to Sunday, on a log that goes back further. `sets(item, n)` gives an exercise's sets in session n. */
 function log(counts, sets = grow, st = fresh()) {
+  st.sessions.push(S('before', '2026-11-22', [], 'Before'));
   let n = 0;
   counts.forEach((c, w) => {
     for (let i = 0; i < c; i++, n++) {
@@ -269,6 +283,28 @@ test('insights: low attendance hides low volume even when sets were skipped as w
     assert.doesNotMatch(all[0], /planned sets/);
   }
   assert.match(titles(log([4, 4, 4, 4], skip))[0], /planned sets/); // the same sets with good attendance
+});
+
+/** Drops everything before `from`, as if the log began then. */
+const since = (st, from) => ({ ...st, sessions: st.sessions.filter(s => s.date >= from) });
+test('insights: a log that is not four full weeks old gets no advice based on the four-week average', () => {
+  // The day after a first workout, the average would be 0.3 a week and most muscles at 0 sets.
+  const first = since(log([0, 0, 0, 1]), '2026-12-20');
+  assert.equal(first.sessions.length, 1);
+  assert.deepEqual(titles(first), ['On track: 1 session logged so far']);
+  assert.match(advice(first)[0].why, /starts once your log covers 4 full weeks/);
+  assert.deepEqual(titles({ ...first, body: [] }), ['Weight and waist: not logged yet']);
+  assert.deepEqual(titles(since(log([1, 1, 1, 1]), '2026-11-24')), ['On track: 4 sessions logged so far']);
+  // Skipped sets wait as well: they are the same average.
+  const skipped = log([4, 4, 4, 4], (it, n) => grow(it, n).slice(0, 1));
+  assert.deepEqual(titles(since(skipped, '2026-11-24')), ['On track: 15 sessions logged so far']);
+  assert.match(titles(since(skipped, '2026-11-23'))[0], /planned sets/); // from the first Monday on
+});
+
+test('insights: a new log still hears about a week off', () => {
+  const first = since(log([0, 0, 0, 1]), '2026-12-20');
+  first.body.push({ date: '2026-12-26', weight: 80, waist: 85, protein: true });
+  assert.equal(titles(first, '2026-12-26')[0], '6 days since your last session');
 });
 
 test('insights: 6 days off is flagged, 5 is not', () => {
