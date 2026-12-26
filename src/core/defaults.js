@@ -95,7 +95,20 @@ export const DEFAULT_KEY = ['Barbell bench press', 'Back squat', 'Deadlift', 'Se
 export function fresh() {
   return {
     v: VERSION,
-    settings: { bar: 20, target: 4, protein: 130, key: [...DEFAULT_KEY], addWeight: 'all', sound: true, awake: true },
+    settings: {
+      bar: 20,
+      target: 4,
+      protein: 130,
+      key: [...DEFAULT_KEY],
+      addWeight: 'all',
+      sound: true,
+      awake: true,
+      goal: null,
+      sex: null,
+      age: null,
+      height: null,
+      daily: 'sit',
+    },
     exercises: Object.fromEntries(Object.keys(DEFAULT_EX).map(n => [n, defaultExercise(n)])),
     plan: clone(DEFAULT_PLAN),
     sessions: [],

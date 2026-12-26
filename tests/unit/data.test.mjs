@@ -6,7 +6,7 @@ import { fresh } from '../../src/core/defaults.js';
 const sess = (id, date, entries = []) => ({ id, date, name: 'Upper body 1', entries });
 
 test('VERSION and MUSCLES', () => {
-  assert.equal(D.VERSION, 4);
+  assert.equal(D.VERSION, 5);
   assert.ok(D.MUSCLES.includes('Hamstrings & glutes') && D.MUSCLES.at(-1) === 'Other');
 });
 
@@ -69,7 +69,7 @@ test('migrations: the exercises and settings the app came with in version 1 beco
   const v1 = fresh();
   v1.v = 1;
   delete v1.exercises['Romanian deadlift'];
-  for (const k of ['addWeight', 'sound', 'awake']) delete v1.settings[k];
+  for (const k of ['addWeight', 'sound', 'awake', 'goal', 'sex', 'age', 'height', 'daily']) delete v1.settings[k];
   for (const e of Object.values(v1.exercises)) delete e.also;
   assert.deepEqual(D.migrate(v1), fresh());
 });
@@ -134,11 +134,57 @@ test('migration 3 → 4: sound and keeping the screen on start switched on, and 
     extra: { keep: true },
   };
   const before = structuredClone(v3),
-    v4 = D.migrate(v3);
+    v4 = D.migrate(v3, undefined, 4);
   assert.deepEqual(v3, before);
   assert.deepEqual(v4, { ...before, v: 4, settings: { ...before.settings, sound: true, awake: true } });
-  assert.deepEqual(D.normalize(structuredClone(v4), fresh()), { ok: true, state: v4, dropped: {} });
-  assert.deepEqual(D.migrate({ v: 3, settings: 5 }), { v: 4, settings: 5 });
+  assert.deepEqual(D.migrate({ v: 3, settings: 5 }, undefined, 4), { v: 4, settings: 5 });
+});
+
+test('migration 4 → 5: the goal and the calculator answers start empty, and nothing else changes', () => {
+  const v4 = {
+    v: 4,
+    settings: { bar: 15, target: 3, protein: 120, key: ['Back squat'], addWeight: 'first', sound: false, awake: true },
+    exercises: { 'Back squat': { muscle: 'Quads', type: 'barbell' } },
+    plan: [{ name: 'A', items: [{ ex: 'Back squat', sets: 3, min: 6, max: 10 }] }],
+    sessions: [{ ...sess('s1', '2026-12-01', [{ ex: 'Back squat', sets: [[40, 8]] }]), easy: true }],
+    body: [{ date: '2026-12-01', weight: 80, waist: 85, protein: true }],
+    draft: null,
+    extra: { keep: true },
+  };
+  const before = structuredClone(v4),
+    v5 = D.migrate(v4);
+  assert.deepEqual(v4, before);
+  assert.deepEqual(v5, {
+    ...before,
+    v: 5,
+    settings: { ...before.settings, goal: null, sex: null, age: null, height: null, daily: 'sit' },
+  });
+  assert.deepEqual(D.normalize(structuredClone(v5), fresh()), { ok: true, state: v5, dropped: {} });
+  assert.deepEqual(D.migrate({ v: 4, settings: 5 }), { v: 5, settings: 5 });
+});
+
+test('normalize: the goal and the calculator answers are kept when they make sense, and left empty when not', () => {
+  const clean = more => D.normalize({ v: D.VERSION, sessions: [], settings: more }, fresh()).state.settings,
+    pick = ({ goal, sex, age, height, daily }) => ({ goal, sex, age, height, daily });
+  const good = { goal: 'lose', sex: 'female', age: 34, height: 171.5, daily: 'feet' };
+  assert.deepEqual(pick(clean(good)), good);
+  assert.deepEqual(pick(clean({ age: '34', height: '171.5' })), {
+    goal: null,
+    sex: null,
+    age: 34,
+    height: 171.5,
+    daily: 'sit',
+  });
+  assert.deepEqual([clean({ age: 121 }).age, clean({ height: 251 }).height], [null, null]);
+  assert.deepEqual([clean({ age: 120 }).age, clean({ height: 250 }).height], [120, 250]);
+  for (const bad of ['<img>', -3, 0, {}, true])
+    assert.deepEqual(pick(clean({ goal: bad, sex: bad, age: bad, height: bad, daily: bad })), {
+      goal: null,
+      sex: null,
+      age: null,
+      height: null,
+      daily: 'sit',
+    });
 });
 
 test('normalize: sound and screen settings are on unless switched off', () => {
@@ -321,6 +367,11 @@ test("normalize: leaves out records it can't use and counts them", () => {
     addWeight: 'all',
     sound: true,
     awake: true,
+    goal: null,
+    sex: null,
+    age: null,
+    height: null,
+    daily: 'sit',
   });
   assert.equal(r.state.draft, null);
 });

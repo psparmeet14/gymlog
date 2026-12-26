@@ -7,6 +7,7 @@ import * as today from './today.js';
 import * as progress from './progress.js';
 import * as history from './history.js';
 import * as plan from './plan.js';
+import * as learn from './learn.js';
 import * as recovery from './recovery.js';
 import * as backup from './backup.js';
 import * as dialog from './dialog.js';
@@ -24,6 +25,7 @@ const VIEWS = {
   progress: progress.renderProgress,
   history: history.renderHistory,
   plan: plan.renderPlan,
+  learn: learn.renderLearn,
 };
 function render() {
   document.body.classList.toggle('recovering', !!store.recovery);
@@ -52,6 +54,7 @@ const ACT = {
   ...progress.actions,
   ...history.actions,
   ...plan.actions,
+  ...learn.actions,
   ...backup.actions,
   ...recovery.actions,
   ...dialog.actions,
@@ -64,7 +67,14 @@ const ACT = {
   ...calendar.actions,
 };
 /** Inputs and selects, by their data-chg. @type {Record<string, (el: any) => any>} */
-const CHG = { ...today.changes, ...progress.changes, ...plan.changes, ...exercise.changes, ...calendar.changes };
+const CHG = {
+  ...today.changes,
+  ...progress.changes,
+  ...plan.changes,
+  ...learn.changes,
+  ...exercise.changes,
+  ...calendar.changes,
+};
 
 /** Connects the page's events. Called once. */
 export function start() {

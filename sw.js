@@ -9,6 +9,7 @@ const CACHE = 'gymlog-' + VERSION;
 const SHELL = [
   './',
   'index.html',
+  'learn.html',
   'styles.css',
   'manifest.webmanifest',
   'icon-180.png',
@@ -23,6 +24,7 @@ const SHELL = [
   'src/core/dates.js',
   'src/core/defaults.js',
   'src/core/edit.js',
+  'src/core/goals.js',
   'src/core/numbers.js',
   'src/core/progression.js',
   'src/core/rest.js',
@@ -39,6 +41,7 @@ const SHELL = [
   'src/ui/dialog.js',
   'src/ui/exercise.js',
   'src/ui/history.js',
+  'src/ui/learn.js',
   'src/ui/log.js',
   'src/ui/plan.js',
   'src/ui/progress.js',

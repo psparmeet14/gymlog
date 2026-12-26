@@ -25,6 +25,7 @@ test('after one online load, the app opens and works with the network off', asyn
     ['progress', 'Progress'],
     ['history', 'History'],
     ['plan', 'Plan'],
+    ['learn', 'The basics'],
     ['today', 'Today'],
   ]) {
     await tab(page, name);
@@ -32,10 +33,17 @@ test('after one online load, the app opens and works with the network off', asyn
   }
   await tab(page, 'history');
   await expect(page.locator('.sess')).toHaveCount(6);
+  await tab(page, 'learn'); // the whole page and the calculator, not only the heading
+  await expect(page.locator('#view details')).toHaveCount(11);
+  await page.locator('#numbers > summary').click();
+  await expect(page.locator('#result')).toContainText('Still needed');
 
   const other = await context.newPage(); // a fresh start, not a reload
   await other.goto('/');
   await expect(other.locator('h1')).toHaveText('Today');
+  await other.goto('/learn.html'); // the page on its own is itself, not the app
+  await expect(other.locator('h1')).toHaveText('The basics');
+  await expect(other.locator('#tabs')).toHaveCount(0);
   expect(failed).toEqual([]);
   expect(errors).toEqual([]);
 });

@@ -19,6 +19,12 @@ export const fmtStamp = ms => {
   const d = new Date(ms);
   return `${fmtDate(iso(d))}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
+/** <option>s from values and their labels. `empty` labels the choice for "nothing chosen yet". @param {Record<string, string>} labels @param {string|null} chosen @param {string} [empty] */
+export const options = (labels, chosen, empty) =>
+  (empty ? `<option value="">${empty}</option>` : '') +
+  Object.entries(labels)
+    .map(([v, label]) => `<option value="${v}"${v === chosen ? ' selected' : ''}>${label}</option>`)
+    .join('');
 /** Saves text as a file on the device. @param {string} name @param {string} text */
 export function download(name, text, type = 'application/json') {
   const a = document.createElement('a');

@@ -598,7 +598,7 @@ Further reading: *Bigger Leaner Stronger* and *Thinner Leaner Stronger* by Micha
 
 ### Where the numbers come from
 
-Citations are from memory unless linked in Appendix C. Check them before the page is published.
+Checked by search on 26 Dec 2026 (see Appendix C). `learn.html` shows this table, with links.
 
 | Claim | Source |
 |---|---|
@@ -613,7 +613,7 @@ Citations are from memory unless linked in Appendix C. Check them before the pag
 | Short sleep costs muscle when dieting | Nedeltcheva et al., 2010, Annals of Internal Medicine |
 | 150 minutes of activity; 400 g fruit and vegetables; 25 g fibre | World Health Organization guidelines (2020 activity; 2023 carbohydrate intake) |
 | 7,000–10,000 steps | Paluch et al., 2022, and Ding et al., 2025, Lancet Public Health |
-| Waist under half your height | NICE obesity guidance, 2022 |
+| Waist under half your height | NICE overweight and obesity guideline (NG246), 2025 |
 | Creatine 3–5 g a day | Kreider et al., 2017, ISSN position stand |
 | Cut above 15% / 25% body fat, gain at 10% / 20%; deficit 20–25% | Legion, "cut or bulk" (Appendix C) |
 | Muscle gain per month | McDonald and Aragon models; rules of thumb, not trials |
@@ -766,5 +766,5 @@ The Progress screen's four-week average answers this. Set "Sessions / week" to w
 - Legion's pages could not be opened from this session, so the BLS details rest on search summaries. The 10% surplus for gaining muscle was not confirmed as Matthews' figure; it is used here as general guidance.
 - Firebase's free-plan limits were confirmed only by third-party pages.
 - Whether an installed iPhone app keeps storage separate from the Safari tab was not tested.
-- Journal citations in Appendix A are from memory.
+- Journal citations in Appendix A: every source was found by search on 26 Dec 2026, but the papers themselves could not be opened. Search did not show the 3–5 g creatine dose in the ISSN paper's abstract, or a source for "up to 20 sets" and the muscle gained per month.
 - Nothing was tested on a real phone.

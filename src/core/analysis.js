@@ -205,7 +205,8 @@ export function bodyStats(body, today) {
     weights: w,
   };
 }
-const list = xs => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+/** "a, b and c". @param {string[]} xs */
+export const list = xs => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const days = n => `${n} day${n === 1 ? '' : 's'}`;
 
 /**

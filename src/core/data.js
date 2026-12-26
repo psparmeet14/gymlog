@@ -13,7 +13,11 @@
  * @typedef {{ name: string, items: PlanItem[] }} Workout
  * @typedef {{ date: string, weight: number|null, waist: number|null, protein: boolean }} BodyEntry
  * @typedef {'all'|'first'} AddWeight  When the weight goes up: every set, or the first set, reached the top of the range.
- * @typedef {{ bar: number, target: number, protein: number, key: string[], addWeight: AddWeight, sound: boolean, awake: boolean }} Settings  Bar weight, sessions a week, protein grams, key lifts, progression, sound and vibration when a rest ends, screen kept on during a workout.
+ * @typedef {'lose'|'maintain'|'gain'} Goal
+ * @typedef {'male'|'female'} Sex
+ * @typedef {'sit'|'feet'|'physical'} Daily  Daily life outside training: mostly sitting, on your feet, physical work.
+ * @typedef {{ bar: number, target: number, protein: number, key: string[], addWeight: AddWeight, sound: boolean, awake: boolean, goal: Goal|null, sex: Sex|null, age: number|null, height: number|null, daily: Daily }} Settings
+ *   Bar weight, sessions a week, protein grams, key lifts, progression, sound and vibration when a rest ends, screen kept on during a workout. The rest are answers to the calculator, null until given; height is in cm.
  * @typedef {{ w: number|null, r: number|null, done: boolean }} DraftSet
  * @typedef {{ ex: string, min: number, max: number, note: string, sets: DraftSet[], full?: DraftSet[] }} DraftItem  `full`: the normal sets, while the workout is an easier one.
  * @typedef {{ from: number, secs: number }} Rest  A rest between sets: when it began, in ms, and how long it is.
@@ -22,7 +26,7 @@
  * @typedef {Record<string, number>} Dropped  Records left out, counted by kind ('sessions', 'sets', …).
  */
 
-const VERSION = 4; // version of the saved data this code writes
+const VERSION = 5; // version of the saved data this code writes
 const MUSCLES = [
   'Chest',
   'Back',
@@ -36,6 +40,11 @@ const MUSCLES = [
   'Other',
 ];
 const ADD_WEIGHT = ['all', 'first'];
+const GOALS = ['lose', 'maintain', 'gain'],
+  SEXES = ['male', 'female'],
+  DAILY = ['sit', 'feet', 'physical'];
+/** Answers outside these are slips, like a height in metres. @type {Record<'age'|'height', [number, number]>} */
+const SENSIBLE = { age: [1, 120], height: [100, 250] };
 const TYPES = ['barbell', 'kg', 'plates', 'bw', 'time'];
 
 /* Each entry upgrades data from version n to n + 1. A step never changes once it has shipped. */
@@ -74,6 +83,14 @@ const MIGRATIONS = {
   },
   // Version 4 added the sound and screen settings, and the times a workout in progress keeps.
   3: s => ({ ...s, v: 4, ...(isObj(s.settings) && { settings: { ...s.settings, sound: true, awake: true } }) }),
+  // Version 5 added the goal and the calculator's answers. None are assumed, apart from a day of mostly sitting.
+  4: s => ({
+    ...s,
+    v: 5,
+    ...(isObj(s.settings) && {
+      settings: { ...s.settings, goal: null, sex: null, age: null, height: null, daily: 'sit' },
+    }),
+  }),
 };
 
 const isObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -244,6 +261,13 @@ function cleanSettings(s, defaults) {
   for (const k of ['bar', 'target', 'protein']) out[k] = okNum(out[k], 1e-9) ?? defaults[k];
   if (!ADD_WEIGHT.includes(out.addWeight)) out.addWeight = defaults.addWeight;
   for (const k of ['sound', 'awake']) out[k] = out[k] !== false;
+  if (!GOALS.includes(out.goal)) out.goal = null;
+  if (!SEXES.includes(out.sex)) out.sex = null;
+  if (!DAILY.includes(out.daily)) out.daily = defaults.daily;
+  for (const [k, [min, max]] of Object.entries(SENSIBLE)) {
+    const n = okNum(out[k], min);
+    out[k] = n !== null && n <= max ? n : null;
+  }
   out.key = Array.isArray(out.key) ? out.key.filter(x => typeof x === 'string' && x.trim()) : [...defaults.key];
   return out;
 }
@@ -405,6 +429,7 @@ function describeDropped(dropped) {
 export {
   VERSION,
   MUSCLES,
+  SENSIBLE,
   MIGRATIONS,
   migrate,
   normalize,
