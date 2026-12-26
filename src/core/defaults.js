@@ -25,6 +25,7 @@ export const DEFAULT_EX = {
   'Leg press': ['Quads', 'kg', ['Hamstrings & glutes']],
   'Leg extension': ['Quads', 'plates'],
   Deadlift: ['Hamstrings & glutes', 'barbell', ['Back']],
+  'Romanian deadlift': ['Hamstrings & glutes', 'barbell', ['Back']],
   'Leg curl': ['Hamstrings & glutes', 'plates'],
   'Barbell curl': ['Biceps', 'kg'],
   'Triceps pushdown': ['Triceps', 'plates'],
@@ -92,7 +93,7 @@ export function fresh() {
     exercises[n] = also ? { muscle, type, also: [...also] } : { muscle, type };
   return {
     v: VERSION,
-    settings: { bar: 20, target: 4, protein: 130, key: [...DEFAULT_KEY] },
+    settings: { bar: 20, target: 4, protein: 130, key: [...DEFAULT_KEY], addWeight: 'all' },
     exercises,
     plan: clone(DEFAULT_PLAN),
     sessions: [],

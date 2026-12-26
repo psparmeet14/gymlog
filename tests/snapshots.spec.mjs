@@ -39,14 +39,18 @@ test('importing history keeps a copy first, and importing the same file twice ad
 
 test('data saved by version 1 is upgraded on opening, with a copy of the old data kept first', async ({ page }) => {
   const st = JSON.parse(await seed(page));
-  // The same log as version 1 saved it: no helper muscles.
+  // The same log as version 1 saved it: no helper muscles, progression setting or Romanian deadlift.
   for (const e of Object.values(st.exercises)) delete e.also;
+  delete st.exercises['Romanian deadlift'];
+  delete st.settings.addWeight;
   const old = JSON.stringify({ ...st, v: 1 });
   await startWith(page, old);
-  await expect.poll(async () => JSON.parse(await readRaw(page)).v).toBe(2);
+  await expect.poll(async () => JSON.parse(await readRaw(page)).v).toBe(3);
   const now = JSON.parse(await readRaw(page));
   expect(now.exercises['Barbell bench press'].also).toEqual(['Triceps']);
-  expect({ ...now, v: 1, exercises: st.exercises }).toEqual({ ...st, v: 1 }); // nothing else changed
+  expect(now.exercises['Romanian deadlift']).toBeTruthy();
+  expect(now.settings).toEqual({ ...st.settings, addWeight: 'all' });
+  expect({ ...now, v: 1, exercises: st.exercises, settings: st.settings }).toEqual({ ...st, v: 1 }); // nothing else changed
   const snap = (await listSnapshots(page)).find(s => s.reason === 'Before update');
   expect((await getSnapshot(page, snap.id)).data).toBe(old);
 });
