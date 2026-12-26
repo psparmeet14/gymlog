@@ -24,7 +24,7 @@ export function renderHistory() {
     }
     const nsets = s.entries.reduce((a, e) => a + e.sets.length, 0),
       open = ui.open === s.id;
-    h += `<button class="sess" data-act="open" data-id="${esc(s.id)}"><div class="between"><span class="d">${s.approx ? '≈ ' : ''}${d.getDate()} ${MON[d.getMonth()]} · ${esc(s.name)}</span><span class="small muted">${nsets} sets</span></div></button>`;
+    h += `<button class="sess" data-act="open" data-id="${esc(s.id)}"><div class="between"><span class="d">${s.approx ? '≈ ' : ''}${d.getDate()} ${MON[d.getMonth()]} · ${esc(s.name)}</span><span class="small muted">${s.easy ? 'easier · ' : ''}${nsets} sets</span></div></button>`;
     if (open) {
       h +=
         s.entries
@@ -79,6 +79,7 @@ export const actions = {
         note: '',
         sets: e.sets.map(([w, r]) => ({ w, r, done: true })),
       })),
+      ...(s.easy && { easy: true }),
     };
     save();
     ui.tab = 'today';

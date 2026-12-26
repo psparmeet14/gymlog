@@ -20,11 +20,11 @@ The plan for the app lives in `docs/ROADMAP.md`. Work is done one phase at a tim
 - `src/main.js`: the entry point. Connects the page, loads the saved data, draws the first screen.
 - `src/core/`: pure functions. No page, no storage, no clock (today's date is passed in); `tests/unit/purity.test.mjs` enforces it.
   - `data.js`: the saved data's types (`State`, `Session`, `Entry`, `PlanItem`, `Exercise`, …), validation (`normalize`), migration, file detection. Every way data enters the app goes through it.
-  - `dates.js`, `numbers.js`, `defaults.js` (starting plan and settings), `strength.js` (scores and formatting), `progression.js` (`targetFor`, today's workout), `analysis.js` (`hardSets`, `plannedSets`, `volume`, `attendance`, `weekCounts`, `trend`, `stalled`, `insights`), `edit.js` (renaming, changing and moving exercises and workouts; returns new data).
+  - `dates.js`, `numbers.js`, `defaults.js` (starting plan and settings), `strength.js` (scores and formatting), `progression.js` (`targetFor` for both progression settings, `stepOffer`, easier workouts, today's workout), `analysis.js` (`hardSets`, `plannedSets`, `volume`, `attendance`, `weekCounts`, `trend`, `stalled`, `steadyWeeks`, `insights`), `templates.js` (ready-made plans, exactly as in Appendix B of the roadmap), `edit.js` (renaming, changing and moving exercises and workouts; returns new data).
 - `src/store.js`: load, save, earlier versions, kept-aside data, backup bookkeeping. Reports changes with `onChange`; never touches the page.
 - `src/snapshots.js`: earlier versions of the data in IndexedDB.
 - `src/clock.js`: the only place that reads the clock.
-- `src/ui/`: the only code that touches the page. One module per screen (`today`, `progress`, `history`, `plan`, `recovery`), shared pieces (`common`, `log`, `advice`, `exercise`, `charts`, `dialog`, `toast`, `backup`, `update`), and `app.js`, which draws the screens and routes events.
+- `src/ui/`: the only code that touches the page. One module per screen (`today`, `progress`, `history`, `plan`, `recovery`), shared pieces (`common`, `log`, `advice`, `exercise`, `templates`, `charts`, `dialog`, `toast`, `backup`, `update`), and `app.js`, which draws the screens and routes events.
 - `sw.js`: offline support, cache first. Its `SHELL` list must name every file the app loads (`tests/unit/shell.test.mjs` checks it). `VERSION` stays `'dev'` in the source; the build fills it in.
 - `tools/`: the shipped-file list, version hash and build. Development only.
 - `tests/`: browser tests (`*.spec.mjs`), unit tests (`unit/`) and a small static server for them.
@@ -45,6 +45,8 @@ The plan for the app lives in `docs/ROADMAP.md`. Work is done one phase at a tim
 - Everything is saved under the localStorage key `gymlog.v1` as `{ v, settings, exercises, plan, sessions, body, draft }`. The key name never changes; the data's version is `v` (`VERSION` in `src/core/data.js`).
 - A set is `[weight, reps]`. For `barbell` exercises the weight is per side (total = 2 × weight + bar). For `time` exercises `reps` holds seconds. For `bw` exercises the weight is added load.
 - An exercise is `{ muscle, type, inc?, also? }`. `inc` is its weight step when it isn't the usual one. `also` lists helper muscles, which get half a set for each hard set (added in version 2).
+- `settings.addWeight` says when the weight goes up: `'all'` (every set reached the top of the range) or `'first'` (the first set did). Added in version 3. With `'first'`, `standing()` in `progression.js` works out from the log whether an exercise is going back a step; nothing about it is saved.
+- A session or draft with `easy: true` is an easier workout (added in version 3). It counts as a training day, for the rotation and in hard sets, but `indexSessions` leaves it out of `byEx`, so targets, trends and stall checks never see it. In an easier draft each item keeps its normal sets in `full`.
 - A session belongs to a workout of the plan by name, and entries belong to an exercise by name. Rename through `src/core/edit.js`, which changes every place at once.
 - Dates are local calendar days stored as `YYYY-MM-DD`. Don't use `toISOString()` for them; it shifts the day near midnight.
 - Other storage, never part of a backup:

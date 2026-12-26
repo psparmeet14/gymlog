@@ -15,6 +15,7 @@ import { MUSCLES } from './data.js';
 
 /**
  * Sessions sorted by date, each exercise's history (oldest first, only entries with sets) and the distinct training days.
+ * Easier sessions are left out of the exercise histories, so targets, trends and the check for stuck lifts never see them.
  * @param {Session[]} sessions
  * @returns {Index}
  */
@@ -22,7 +23,7 @@ export function indexSessions(sessions) {
   /** @type {Record<string, ExHistory[]>} */
   const byEx = {},
     sorted = [...sessions].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  for (const s of sorted)
+  for (const s of sorted.filter(s => !s.easy))
     for (const e of s.entries)
       if (e.sets.length) (byEx[e.ex] = byEx[e.ex] || []).push({ date: s.date, sets: e.sets, est: e.est });
   return { byEx, sorted, dates: [...new Set(sorted.map(s => s.date))] };
@@ -62,6 +63,25 @@ export function attendance(dates, today) {
     to = addDays(from, 27),
     days = dates.filter(d => d >= from && d <= to).length;
   return { days, perWeek: days / 4, from, to, covered: dates.length > 0 && dates[0] <= from };
+}
+/** Fewer training days than this in a week is too few. */
+const FLOOR = 3;
+/** Sessions from one day to another, inclusive. @param {Index} index @param {string} from @param {string} to */
+const between = (index, from, to) => index.sorted.filter(s => s.date >= from && s.date <= to);
+/** Easier sessions this week, Monday to Sunday. @param {Index} index @param {string} today */
+export function easierDone(index, today) {
+  const from = weekStart(today);
+  return between(index, from, addDays(from, 6)).filter(s => s.easy).length;
+}
+/**
+ * Full weeks in a row, back from last week, with 3 or more training days and no easier session.
+ * @param {Index} index @param {string} today
+ */
+export function steadyWeeks(index, today) {
+  for (let n = 0, from = addDays(weekStart(today), -7); ; n++, from = addDays(from, -7)) {
+    const week = between(index, from, addDays(from, 6));
+    if (new Set(week.map(s => s.date)).size < FLOOR || week.some(s => s.easy)) return n;
+  }
 }
 /** What a helper muscle gets for each set. */
 const HELPER_CREDIT = 0.5;
@@ -199,7 +219,7 @@ function attendanceAdvice(S, index, today) {
     avg = a.perWeek.toFixed(1),
     target = S.settings.target,
     action = gap === 0 ? null : 'workout';
-  if (gap >= 6)
+  if (gap >= LONG_GAP)
     return {
       t: `${gap} days since your last session`,
       d:
@@ -211,7 +231,7 @@ function attendanceAdvice(S, index, today) {
     };
   if (!a.covered) return null; // a new log: the average would count weeks before it began
   const counted = `You trained on ${days(a.days)} in the last 4 full weeks, Monday to Sunday, which is ${avg} a week.`;
-  if (a.perWeek < 3)
+  if (a.perWeek < FLOOR)
     return {
       t: `${avg} sessions a week over the last 4 full weeks`,
       d: 'Train at least 3 times this week.',
@@ -226,6 +246,35 @@ function attendanceAdvice(S, index, today) {
       action,
     };
   return null;
+}
+/** Days off that come before any other advice. */
+const LONG_GAP = 6;
+/** Steady weeks after which an easier one is due. */
+const EASIER_AFTER = 8;
+/**
+ * An easier week: due after 8 steady ones, or under way. Null after a break, which was a rest already.
+ * @param {Index} index @param {string} today @returns {Insight|null}
+ */
+function easierAdvice(index, today) {
+  const gap = dayDiff(lastDate(index), today),
+    done = easierDone(index, today),
+    weeks = steadyWeeks(index, today),
+    action = gap === 0 ? null : 'workout';
+  if (gap >= LONG_GAP) return null;
+  if (done)
+    return {
+      t: `Easier week: ${done} session${done === 1 ? '' : 's'} done`,
+      d: 'Keep the rest of this week easier too. Normal targets are back on Monday.',
+      why: 'Every workout you start this week opens with "Easier workout" on, and you can turn it off there. Easier sessions count as training days, but your targets, trends and the check for stuck lifts ignore them. Other advice is back on Monday.',
+      action,
+    };
+  if (weeks < EASIER_AFTER) return null;
+  return {
+    t: `${weeks} weeks in a row with ${FLOOR} or more sessions`,
+    d: 'Make this week an easier one: turn on "Easier workout" before you start.',
+    why: `You trained ${FLOOR} or more times in each of the last ${weeks} full weeks, Monday to Sunday. After ${EASIER_AFTER}, a lighter week lets your joints and muscles recover, so the weights can keep going up. You use the same weights for 2 sets of each exercise and half the reps, and your targets then carry on where they were. Other advice is back after the easier week.`,
+    action,
+  };
 }
 /** Less than this share of the plan is worth pointing out. */
 const ENOUGH = 0.8;
@@ -301,6 +350,7 @@ function bodyAdvice(S, today) {
 /**
  * Up to three things to do next, most important first. Low volume isn't listed when missed sessions explain it.
  * Advice from the 4-week average waits until the log covers those weeks.
+ * An easier week, due or under way, replaces everything about training: "every planned set" or "one more rep" would contradict it.
  * @param {State} state
  * @param {Index} index  indexSessions(state.sessions)
  * @param {string} today
@@ -316,15 +366,14 @@ export function insights(state, index, today) {
         action: 'workout',
       },
     ];
-  const often = attendanceAdvice(state, index, today),
+  const easier = easierAdvice(index, today),
+    often = attendanceAdvice(state, index, today),
     { covered, perWeek } = attendance(index.dates, today),
     n = index.sorted.length;
-  const out = [
-    often,
-    often || !covered ? null : volumeAdvice(state, index, today),
-    stallAdvice(state, index, today),
-    bodyAdvice(state, today),
-  ].filter(x => x !== null);
+  const training = easier
+    ? [easier]
+    : [often, often || !covered ? null : volumeAdvice(state, index, today), stallAdvice(state, index, today)];
+  const out = [...training, bodyAdvice(state, today)].filter(x => x !== null);
   if (out.length) return out.slice(0, 3);
   return [
     {

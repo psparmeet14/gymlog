@@ -3,7 +3,7 @@
 import { num } from '../core/numbers.js';
 import { fmtSets } from '../core/strength.js';
 import { dayDiff } from '../core/dates.js';
-import { doneCount } from '../core/progression.js';
+import { doneCount, easeDraft, fullDraft } from '../core/progression.js';
 import * as store from '../store.js';
 import { S, save, commit, wantsBackupReminder } from '../store.js';
 import { today, now } from '../clock.js';
@@ -18,6 +18,7 @@ import {
   fmtLoad,
   mkItem,
   nextPlan,
+  stepOffer,
   makeDraft,
   getDraft,
   insights,
@@ -31,6 +32,15 @@ import { adviceHtml } from './advice.js';
 function stepper(f, v, ph) {
   return `<div class="stp"><button data-act="step" data-f="${f}" data-d="-1" aria-label="Less">−</button><input data-inp="${f}" inputmode="decimal" value="${v == null ? '' : esc(v)}" placeholder="${ph}" aria-label="${ph}"><button data-act="step" data-f="${f}" data-d="1" aria-label="More">+</button></div>`;
 }
+/** "Use the next weight for the other sets", when the first set earned it. @param {import('../core/data.js').DraftItem} it */
+function offerHtml(it) {
+  const w = stepOffer(it);
+  if (w === null) return '';
+  const type = exInfo(it.ex).type,
+    unit = type === 'bw' ? 'kg added' : UNIT[type],
+    left = it.sets.filter(s => !s.done).length;
+  return `<div class="offer"><span><b>Top of the range.</b> Go up to ${esc(w)} ${unit} for ${left === 1 ? 'the last set' : `the other ${left} sets`}?</span><button class="btn" data-act="stepup">Use ${esc(w)}</button></div>`;
+}
 /** @param {import('../core/data.js').DraftItem} it @param {number} i */
 function itemHtml(it, i) {
   const info = exInfo(it.ex),
@@ -40,8 +50,9 @@ function itemHtml(it, i) {
   return `<section class="card ex" data-i="${i}">
     <div class="exh"><h2>${esc(it.ex)}</h2><button class="icon" data-act="exmenu" aria-label="Change exercise">⋯</button></div>
     <p class="hint">${last ? `Last ${fmtDate(last.date)}: ${esc(fmtSets(info, last.sets))}` : 'Not logged before'}${UNIT[info.type] ? ` · ${UNIT[info.type]}` : ''}</p>
-    <p class="goal">${esc(it.note || '')} ${esc(it.min)}–${esc(it.max)} ${t ? 'seconds' : 'reps'}.</p>
+    <p class="goal">${it.full ? `Easier: same weight, half the ${t ? 'time' : 'reps'}.` : `${esc(it.note || '')} ${esc(it.min)}–${esc(it.max)} ${t ? 'seconds' : 'reps'}.`}</p>
     ${it.sets.map((s, j) => `<div class="set${s.done ? ' done' : ''}" data-s="${j}"><span class="n">${j + 1}</span>${t ? '' : stepper('w', s.w, 'kg') + '<span class="x">×</span>'}${stepper('r', s.r, t ? 'sec' : 'reps')}<button class="check" data-act="done" aria-label="Set ${j + 1} done" aria-pressed="${s.done}">✓</button></div>`).join('')}
+    <div data-offer aria-live="polite">${offerHtml(it)}</div>
     <div class="between"><button class="link" data-act="addset">+ Add set</button>${it.sets.length > 1 ? '<button class="link muted" data-act="rmset">Remove last set</button>' : ''}</div>
   </section>`;
 }
@@ -63,6 +74,9 @@ export function renderToday() {
   const names = S.plan.map(p => p.name);
   if (!names.includes(d.name)) names.unshift(d.name);
   h += `<div class="row"><select data-chg="workout" aria-label="Workout">${names.map(n => `<option${n === d.name ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select><input type="date" data-chg="date" value="${esc(d.date)}" max="${today()}" aria-label="Date"></div>`;
+  if (!d.editId)
+    h += `<label class="toggle easier"><input type="checkbox" role="switch" data-chg="easier"${d.easy ? ' checked' : ''}><span>Easier workout<small>2 sets of each, same weight, half the reps</small></span></label>`;
+  else if (d.easy) h += '<p class="small ink2">Logged as an easier workout.</p>';
   h += d.items.map(itemHtml).join('');
   h += `<button class="ghost" data-act="addex">+ Add exercise</button>
     <div class="finish"><button class="primary" data-act="finish">Finish · <span id="cnt">${doneCount(d)}</span> sets</button><button class="link danger" data-act="discard">${d.editId ? 'Cancel edit' : 'Discard'}</button></div>`;
@@ -74,6 +88,11 @@ const where = el => {
   const c = /** @type {HTMLElement} */ (el.closest('[data-i]')),
     s = /** @type {HTMLElement} */ (el.closest('[data-s]'));
   return { i: c ? +c.dataset.i : -1, s: s ? +s.dataset.s : -1, card: c, row: s };
+};
+/** Shows or hides the offer after a set changed. @param {Element} el */
+const refreshOffer = el => {
+  const { i, card } = where(el);
+  $('[data-offer]', card).innerHTML = offerHtml(S.draft.items[i]);
 };
 /** @param {Element} el @param {'w'|'r'} f @param {number|null} val */
 function setField(el, f, val) {
@@ -90,6 +109,7 @@ function setField(el, f, val) {
         if (inp) inp.value = val == null ? '' : val;
       }
   save();
+  refreshOffer(el);
 }
 /** Typing in a weight or reps box. @param {HTMLInputElement} el */
 export function input(el) {
@@ -120,6 +140,19 @@ export const actions = {
     row.classList.toggle('done', st.done);
     b.setAttribute('aria-pressed', st.done);
     $('#cnt').textContent = doneCount(S.draft);
+    refreshOffer(b);
+  },
+  /** Takes the offer: the sets left get the next weight, at the bottom of the range. */
+  stepup(b) {
+    const it = S.draft.items[where(b).i],
+      w = stepOffer(it);
+    for (const s of it.sets)
+      if (!s.done) {
+        s.w = w;
+        s.r = it.min;
+      }
+    save();
+    render();
   },
   addset(b) {
     const it = S.draft.items[where(b).i],
@@ -167,19 +200,20 @@ export const actions = {
       return;
     }
     const prs = [];
-    for (const e of entries) {
+    for (const e of d.easy ? [] : entries) {
       const info = exInfo(e.ex),
         prev = series(e.ex).filter(p => !d.editId || p.date < d.date),
         b = bestSet(info, e.sets);
       if (b && prev.length && b.v > Math.max(...prev.map(p => p.v))) prs.push(`${e.ex} ${fmtLoad(info, b.w, b.r)}`);
     }
-    const sess = { id: d.editId || 's' + now(), date: d.date, name: d.name, entries };
+    const sess = { id: d.editId || 's' + now(), date: d.date, name: d.name, entries, ...(d.easy && { easy: true }) };
     S.sessions = S.sessions.filter(s => s.id !== sess.id).concat(sess);
     S.draft = null;
     commit();
     const n = entries.reduce((a, e) => a + e.sets.length, 0);
     ui.flash =
       `${n} sets on ${fmtDate(sess.date)}.` +
+      (d.easy ? ' An easier workout, so your targets stay where they were.' : '') +
       (prs.length ? ` Best ever: ${prs.join('; ')}.` : '') +
       (S.plan.length ? ` Next up: ${S.plan[nextPlan()].name}.` : '');
     ui.flashBackup = wantsBackupReminder();
@@ -205,9 +239,14 @@ export const changes = {
     if (pi < 0) return;
     const date = S.draft.date,
       dateSet = S.draft.dateSet;
-    S.draft = makeDraft(pi);
+    S.draft = makeDraft(pi, !!S.draft.easy);
     S.draft.date = date;
     S.draft.dateSet = dateSet;
+    save();
+    render();
+  },
+  easier(el) {
+    S.draft = el.checked ? easeDraft(S.draft) : fullDraft(S.draft);
     save();
     render();
   },

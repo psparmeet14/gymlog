@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   indexSessions,
+  easierDone,
+  steadyWeeks,
   lastDate,
   weekCounts,
   hardSets,
@@ -40,6 +42,18 @@ test("indexSessions: sorted sessions, each exercise's history and the training d
   assert.deepEqual(ix.byEx.Curl, [{ date: '2026-12-08', sets: [[6, 10]], est: undefined }]); // the entry with no sets is left out
   assert.equal(lastDate(ix), '2026-12-08');
   assert.equal(lastDate(indexSessions([])), null);
+});
+
+test('indexSessions: an easier session is a training day but not part of any exercise history', () => {
+  const ix = indexSessions([
+    S('a', '2026-12-01', [E('Squat', [40, 8])]),
+    { ...S('b', '2026-12-08', [E('Squat', [40, 5])]), easy: true },
+  ]);
+  assert.deepEqual(
+    ix.byEx.Squat.map(h => h.date),
+    ['2026-12-01'],
+  );
+  assert.deepEqual([ix.dates.length, ix.sorted.length], [2, 2]);
 });
 
 test('weekCounts: training days per Monday-to-Sunday week, this week last', () => {
@@ -438,4 +452,88 @@ test('insights: at most three, attendance first', () => {
   const all = titles(st);
   assert.equal(all[0], '2.0 sessions a week over the last 4 full weeks');
   assert.ok(all.length <= 3);
+});
+
+/* ---------- easier weeks ---------- */
+/** `n` full weeks of 4 sessions up to Sunday 20 December, after one of a single session. */
+function steady(n) {
+  const st = log([]);
+  st.sessions = [S('first', addDays('2026-12-14', -7 * n), [])];
+  for (let w = 0; w < n; w++)
+    for (const d of [0, 2, 4, 6]) st.sessions.push(S(`w${w}d${d}`, addDays('2026-12-14', d - 7 * w), []));
+  return st;
+}
+const index = st => indexSessions(st.sessions);
+test('steadyWeeks: full weeks in a row with 3 or more sessions, back from last week', () => {
+  assert.equal(steadyWeeks(index(steady(8)), TODAY), 8);
+  assert.equal(steadyWeeks(index(steady(8)), '2026-12-27'), 8); // this week isn't counted yet
+  assert.equal(steadyWeeks(index(steady(8)), '2026-12-28'), 0); // and then it was missed
+  assert.equal(steadyWeeks(index(log([4, 2, 3, 3])), TODAY), 2);
+  assert.equal(steadyWeeks(indexSessions([]), TODAY), 0);
+  const st = steady(8);
+  st.sessions.find(s => s.id === 'w2d4').easy = true; // an easier session starts the count again
+  assert.equal(steadyWeeks(index(st), TODAY), 2);
+});
+test('easierDone: easier sessions this week, Monday to Sunday', () => {
+  const st = log([]);
+  for (const date of ['2026-12-13', '2026-12-14', '2026-12-20']) st.sessions.push({ ...S(date, date, []), easy: true });
+  st.sessions.push(S('n', '2026-12-16', []));
+  assert.equal(easierDone(index(st), '2026-12-20'), 2);
+  assert.equal(easierDone(index(st), '2026-12-21'), 0);
+});
+
+test('insights: 8 steady weeks bring up an easier week, and hold back what it contradicts', () => {
+  // Nothing but empty sessions, so without the easier week every muscle would be flagged.
+  assert.match(titles(steady(7))[0], /planned sets a week$/);
+  const st = steady(8);
+  assert.deepEqual(titles(st), ['8 weeks in a row with 3 or more sessions']);
+  assert.equal(advice(st)[0].action, 'workout');
+  assert.match(advice(st)[0].why, /last 8 full weeks/);
+  assert.deepEqual(titles(steady(11)), ['11 weeks in a row with 3 or more sessions']); // until it is taken
+  st.body = [];
+  assert.deepEqual(titles(st), ['8 weeks in a row with 3 or more sessions', 'Weight and waist: not logged yet']);
+});
+test('insights: 3 sessions a week on a plan of 4 for 8 weeks suggests an easier week, not another session', () => {
+  const three = n => {
+    const st = steady(n);
+    return { ...st, sessions: st.sessions.filter(s => !s.id.endsWith('d2')) };
+  };
+  assert.deepEqual(titles(three(7)), ['3.0 of 4 planned sessions a week']);
+  assert.deepEqual(titles(three(8)), ['8 weeks in a row with 3 or more sessions']);
+});
+test('insights: during an easier week, and the Monday after', () => {
+  const st = steady(8);
+  st.sessions.push({ ...S('e', '2026-12-21', []), easy: true });
+  assert.deepEqual(titles(st, '2026-12-21'), ['Easier week: 1 session done']);
+  assert.equal(advice(st, '2026-12-21')[0].action, null); // today is logged
+  assert.equal(advice(st, '2026-12-22')[0].action, 'workout');
+  st.sessions.push({ ...S('e2', '2026-12-23', []), easy: true });
+  assert.deepEqual(titles(st, '2026-12-24'), [
+    'Easier week: 2 sessions done',
+    'Protein: target hit on 4 of the last 7 days',
+  ]);
+  assert.match(titles(st, '2026-12-28')[0], /planned sets a week$/); // back to normal
+});
+test('insights: 6 days off comes before the easier week', () => {
+  const st = steady(8);
+  st.sessions = st.sessions.filter(s => s.date < '2026-12-17'); // Monday and Wednesday, plus Tuesday below
+  st.sessions.push(S('x', '2026-12-15', []));
+  assert.equal(steadyWeeks(index(st), '2026-12-22'), 8);
+  assert.equal(titles(st, '2026-12-22')[0], '6 days since your last session');
+});
+test('insights and trends: an easier session never looks like a stall', () => {
+  const st = log([4, 4, 4, 4]);
+  const press = index(st).byEx['Barbell bench press'].length;
+  st.sessions.push({ ...S('e', '2026-12-21', [E('Barbell bench press', [20, 3])]), easy: true });
+  assert.equal(index(st).byEx['Barbell bench press'].length, press);
+  assert.deepEqual(
+    titles(st, '2026-12-28').filter(t => /no gain/.test(t)),
+    [],
+  );
+});
+test("insights: an easier week doesn't read as skipped sets afterwards", () => {
+  // 3 normal weeks and an easier one: 2 sets of each exercise instead of 2 or 3.
+  const st = log([4, 4, 4, 4], (it, n) => (n < 12 ? grow(it, n) : grow(it, n).slice(0, 2)));
+  for (const s of st.sessions.slice(-4)) s.easy = true;
+  assert.deepEqual(titles(st), ['On track: 4.0 sessions a week']);
 });

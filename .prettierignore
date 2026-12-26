@@ -3,6 +3,7 @@ tests/*.spec.mjs
 !tests/offline.spec.mjs
 !tests/coaching.spec.mjs
 !tests/edit.spec.mjs
+!tests/plans.spec.mjs
 tests/helpers.mjs
 
 # Prose and generated files.

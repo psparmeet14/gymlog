@@ -6,7 +6,7 @@ import { fresh } from '../../src/core/defaults.js';
 const sess = (id, date, entries = []) => ({ id, date, name: 'Upper body 1', entries });
 
 test('VERSION and MUSCLES', () => {
-  assert.equal(D.VERSION, 2);
+  assert.equal(D.VERSION, 3);
   assert.ok(D.MUSCLES.includes('Hamstrings & glutes') && D.MUSCLES.at(-1) === 'Other');
 });
 
@@ -50,7 +50,7 @@ test('migration 1 → 2: known exercises get their helper muscles, everything el
     extra: { keep: true },
   };
   const before = structuredClone(v1);
-  const v2 = D.migrate(v1);
+  const v2 = D.migrate(v1, D.MIGRATIONS, 2);
   assert.deepEqual(v1, before); // the old data isn't changed in place
   assert.deepEqual(v2, {
     ...before,
@@ -63,21 +63,104 @@ test('migration 1 → 2: known exercises get their helper muscles, everything el
       'My press': { muscle: 'Chest', type: 'kg' },
     },
   });
-  const r = D.normalize(structuredClone(v2), fresh());
-  assert.deepEqual([r.ok, r.dropped, r.state], [true, {}, v2]);
 });
 
-test('migration 1 → 2: the old default exercises become exactly the new ones', () => {
+test('migrations: the exercises and settings the app came with in version 1 become exactly the current ones', () => {
   const v1 = fresh();
   v1.v = 1;
+  delete v1.exercises['Romanian deadlift'];
+  delete v1.settings.addWeight;
   for (const e of Object.values(v1.exercises)) delete e.also;
   assert.deepEqual(D.migrate(v1), fresh());
 });
 
 test("migration 1 → 2: copes with exercises that aren't usable", () => {
-  assert.deepEqual(D.migrate({ v: 1, sessions: [] }), { v: 2, sessions: [] });
-  assert.deepEqual(D.migrate({ v: 1, exercises: [1] }), { v: 2, exercises: [1] });
-  assert.deepEqual(D.migrate({ v: 1, exercises: { 'Back squat': 5 } }), { v: 2, exercises: { 'Back squat': 5 } });
+  assert.deepEqual(D.migrate({ v: 1, sessions: [] }, D.MIGRATIONS, 2), { v: 2, sessions: [] });
+  assert.deepEqual(D.migrate({ v: 1, exercises: [1] }, D.MIGRATIONS, 2), { v: 2, exercises: [1] });
+  assert.deepEqual(D.migrate({ v: 1, exercises: { 'Back squat': 5 } }, D.MIGRATIONS, 2), {
+    v: 2,
+    exercises: { 'Back squat': 5 },
+  });
+});
+
+test('migration 2 → 3: adds the progression setting and Romanian deadlift, and leaves the plan and history alone', () => {
+  const v2 = {
+    v: 2,
+    settings: { bar: 15, target: 3, protein: 120, key: ['Back squat'] },
+    exercises: { 'Back squat': { muscle: 'Quads', type: 'barbell', also: ['Hamstrings & glutes'] } },
+    plan: [{ name: 'A', items: [{ ex: 'Back squat', sets: 3, min: 6, max: 10 }] }],
+    sessions: [sess('s1', '2026-12-01', [{ ex: 'Back squat', sets: [[40, 8]] }])],
+    body: [{ date: '2026-12-01', weight: 80, waist: 85, protein: true }],
+    draft: null,
+    extra: { keep: true },
+  };
+  const before = structuredClone(v2);
+  const v3 = D.migrate(v2);
+  assert.deepEqual(v2, before);
+  assert.deepEqual(v3, {
+    ...before,
+    v: 3,
+    settings: { ...before.settings, addWeight: 'all' }, // how it worked before
+    exercises: {
+      ...before.exercises,
+      'Romanian deadlift': { muscle: 'Hamstrings & glutes', type: 'barbell', also: ['Back'] },
+    },
+  });
+  assert.deepEqual(D.normalize(structuredClone(v3), fresh()), { ok: true, state: v3, dropped: {} });
+});
+
+test('migration 2 → 3: keeps a Romanian deadlift the person already has, whatever the capitals', () => {
+  const exercises = { 'romanian Deadlift': { muscle: 'Hamstrings & glutes', type: 'kg' } };
+  assert.deepEqual(D.migrate({ v: 2, exercises }).exercises, exercises);
+});
+
+test("migration 2 → 3: copes with parts that aren't usable", () => {
+  assert.deepEqual(D.migrate({ v: 2, sessions: [] }), { v: 3, sessions: [] });
+  assert.deepEqual(D.migrate({ v: 2, settings: 5, exercises: [1] }), { v: 3, settings: 5, exercises: [1] });
+});
+
+test('normalize: the progression setting is one of the two', () => {
+  const clean = addWeight =>
+    D.normalize({ v: D.VERSION, sessions: [], settings: { addWeight } }, fresh()).state.settings;
+  assert.equal(clean('first').addWeight, 'first');
+  assert.equal(clean('all').addWeight, 'all');
+  for (const x of ['soon', 1, null, undefined]) assert.equal(clean(x).addWeight, 'all');
+});
+
+test('normalize: the easier mark on sessions and on the workout in progress is true or absent', () => {
+  const r = D.normalize(
+    {
+      v: D.VERSION,
+      sessions: [
+        { ...sess('a', '2026-12-01'), easy: true },
+        { ...sess('b', '2026-12-02'), easy: 'yes' },
+      ],
+      draft: { made: '2026-12-03', date: '2026-12-03', name: 'A', items: [], easy: 1 },
+    },
+    fresh(),
+  );
+  assert.deepEqual(r.dropped, {});
+  assert.equal(r.state.sessions[0].easy, true);
+  assert.equal('easy' in r.state.sessions[1], false);
+  assert.equal('easy' in r.state.draft, false);
+});
+
+test('normalize: an easier workout in progress keeps the sets it can go back to, checked like the others', () => {
+  const draft = full => ({
+    made: '2026-12-01',
+    date: '2026-12-01',
+    name: 'A',
+    easy: true,
+    items: [{ ex: 'Squat', min: 6, max: 10, note: '', sets: [{ w: 40, r: 5, done: false }], full }],
+  });
+  const clean = full => D.normalize({ v: D.VERSION, sessions: [], draft: draft(full) }, fresh());
+  const good = [
+    { w: 40, r: 9, done: false },
+    { w: null, r: 8, done: false },
+  ];
+  assert.deepEqual(clean(good).state.draft, draft(good));
+  assert.deepEqual(clean([{ w: '<img>', r: 8 }]).dropped, { draft: 1 });
+  assert.deepEqual(clean('x').dropped, { draft: 1 });
 });
 
 test('normalize: helper muscles are known muscles, once each, and never the main one', () => {
@@ -117,7 +200,7 @@ test('normalize: fills missing parts from the defaults and drops backup labels',
   );
   assert.equal(r.ok, true);
   assert.equal('app' in r.state || 'exportedAt' in r.state, false);
-  assert.deepEqual(r.state.settings, { bar: 15, target: 4, protein: 130, key: fresh().settings.key });
+  assert.deepEqual(r.state.settings, { ...fresh().settings, bar: 15 });
   assert.deepEqual(r.state.plan, fresh().plan);
   assert.deepEqual(r.state.exercises, fresh().exercises);
   assert.deepEqual([r.state.body, r.state.draft], [[], null]);
@@ -182,7 +265,7 @@ test("normalize: leaves out records it can't use and counts them", () => {
     Squat: { muscle: 'Other', type: 'barbell' },
     Curl: { muscle: 'Biceps', type: 'kg', inc: 1.25 },
   });
-  assert.deepEqual(r.state.settings, { bar: 20, target: 3, key: ['Squat'], protein: 130 });
+  assert.deepEqual(r.state.settings, { bar: 20, target: 3, key: ['Squat'], protein: 130, addWeight: 'all' });
   assert.equal(r.state.draft, null);
 });
 

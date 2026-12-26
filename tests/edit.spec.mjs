@@ -166,7 +166,7 @@ test('the lifts under Strength can be chosen, and keep their order', async ({ pa
   await tab(page, 'progress');
   await page.getByRole('button', { name: 'Choose lifts' }).click();
   const dlg = page.locator('#dlg');
-  await dlg.getByLabel('Deadlift').uncheck();
+  await dlg.getByLabel('Deadlift', { exact: true }).uncheck();
   await dlg.getByLabel('Seated machine row').check();
   await save(page);
   await expect(page.locator('.lift .name')).toHaveText([

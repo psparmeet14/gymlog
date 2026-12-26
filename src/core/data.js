@@ -8,19 +8,20 @@
  * @typedef {{ muscle: string, type: ExerciseType, inc?: number, also?: string[] }} Exercise  `inc` replaces the usual weight step. `also`: helper muscles, counted as half a set.
  * @typedef {[number, number, ...any[]]} LoggedSet  [weight, reps]. Barbell: kg per side. Timed: reps holds seconds. Bodyweight: added kg.
  * @typedef {{ ex: string, sets: LoggedSet[], raw?: string, est?: boolean }} Entry  One exercise in a session. `raw`: the text it was imported from.
- * @typedef {{ id: string, date: string, name: string, entries: Entry[], approx?: boolean }} Session  `date` is a local 'YYYY-MM-DD'.
+ * @typedef {{ id: string, date: string, name: string, entries: Entry[], approx?: boolean, easy?: boolean }} Session  `date` is a local 'YYYY-MM-DD'. `easy`: an easier workout, which targets, trends and stall checks ignore.
  * @typedef {{ ex: string, sets: number, min: number, max: number }} PlanItem  One exercise of a workout: sets and the rep range.
  * @typedef {{ name: string, items: PlanItem[] }} Workout
  * @typedef {{ date: string, weight: number|null, waist: number|null, protein: boolean }} BodyEntry
- * @typedef {{ bar: number, target: number, protein: number, key: string[] }} Settings  Bar weight, sessions a week, protein grams, key lifts.
+ * @typedef {'all'|'first'} AddWeight  When the weight goes up: every set, or the first set, reached the top of the range.
+ * @typedef {{ bar: number, target: number, protein: number, key: string[], addWeight: AddWeight }} Settings  Bar weight, sessions a week, protein grams, key lifts, progression.
  * @typedef {{ w: number|null, r: number|null, done: boolean }} DraftSet
- * @typedef {{ ex: string, min: number, max: number, note: string, sets: DraftSet[] }} DraftItem
- * @typedef {{ made: string, date: string, name: string, items: DraftItem[], editId?: string, dateSet?: boolean }} Draft  The workout in progress.
+ * @typedef {{ ex: string, min: number, max: number, note: string, sets: DraftSet[], full?: DraftSet[] }} DraftItem  `full`: the normal sets, while the workout is an easier one.
+ * @typedef {{ made: string, date: string, name: string, items: DraftItem[], editId?: string, dateSet?: boolean, easy?: boolean }} Draft  The workout in progress.
  * @typedef {{ v: number, settings: Settings, exercises: Record<string, Exercise>, plan: Workout[], sessions: Session[], body: BodyEntry[], draft: Draft|null }} State
  * @typedef {Record<string, number>} Dropped  Records left out, counted by kind ('sessions', 'sets', …).
  */
 
-const VERSION = 2; // version of the saved data this code writes
+const VERSION = 3; // version of the saved data this code writes
 const MUSCLES = [
   'Chest',
   'Back',
@@ -33,6 +34,7 @@ const MUSCLES = [
   'Abs',
   'Other',
 ];
+const ADD_WEIGHT = ['all', 'first'];
 const TYPES = ['barbell', 'kg', 'plates', 'bw', 'time'];
 
 /* Each entry upgrades data from version n to n + 1. A step never changes once it has shipped. */
@@ -59,6 +61,15 @@ const MIGRATIONS = {
       exercises[name] = m && isObj(e) && e.muscle !== m && !('also' in e) ? { ...e, also: [m] } : e;
     }
     return { ...s, v: 2, exercises };
+  },
+  // Version 3 added the progression setting, the mark on easier sessions and Romanian deadlift. The plan stays as it is.
+  2: s => {
+    const out = { ...s, v: 3 },
+      name = 'Romanian deadlift';
+    if (isObj(s.settings)) out.settings = { ...s.settings, addWeight: 'all' };
+    if (isObj(s.exercises) && !Object.keys(s.exercises).some(n => n.toLowerCase() === name.toLowerCase()))
+      out.exercises = { ...s.exercises, [name]: { muscle: 'Hamstrings & glutes', type: 'barbell', also: ['Back'] } };
+    return out;
   },
 };
 
@@ -106,6 +117,11 @@ function migrate(obj, table = MIGRATIONS, target = VERSION) {
   return s;
 }
 
+/** Leaves a yes-or-no mark out unless it is true. */
+const onlyTrue = (o, k) => {
+  if (k in o && o[k] !== true) delete o[k];
+  return o;
+};
 /* ---------- record checks: each returns the cleaned record, or null if it can't be used ---------- */
 
 function cleanSet(x) {
@@ -137,7 +153,7 @@ function cleanSession(s, drop) {
     const c = cleanEntry(e, drop);
     if (c) entries.push(c);
   }
-  return { ...s, id: okStr(s.id), name: typeof s.name === 'string' ? s.name : '', entries };
+  return onlyTrue({ ...s, id: okStr(s.id), name: typeof s.name === 'string' ? s.name : '', entries }, 'easy');
 }
 /** Cleans a list of sessions and gives every one a unique id. */
 function cleanSessions(list, drop, taken = new Set()) {
@@ -223,8 +239,23 @@ function cleanSettings(s, defaults) {
   const out = isObj(s) ? { ...s } : {};
   for (const k of Object.keys(defaults)) if (!(k in out)) out[k] = defaults[k];
   for (const k of ['bar', 'target', 'protein']) out[k] = okNum(out[k], 1e-9) ?? defaults[k];
+  if (!ADD_WEIGHT.includes(out.addWeight)) out.addWeight = defaults.addWeight;
   out.key = Array.isArray(out.key) ? out.key.filter(x => typeof x === 'string' && x.trim()) : [...defaults.key];
   return out;
+}
+/** The sets of a workout in progress, or undefined if any can't be read. */
+function cleanDraftSets(list) {
+  if (!Array.isArray(list)) return undefined;
+  const sets = [];
+  for (const s of list) {
+    if (!isObj(s)) return undefined;
+    const w = s.w === null || s.w === undefined ? null : okNum(s.w),
+      r = s.r === null || s.r === undefined ? null : okNum(s.r);
+    if ((s.w !== null && s.w !== undefined && w === null) || (s.r !== null && s.r !== undefined && r === null))
+      return undefined;
+    sets.push({ ...s, w, r, done: s.done === true });
+  }
+  return sets;
 }
 /** The workout in progress. All or nothing: a half-read draft would log wrong sets. */
 function cleanDraft(d) {
@@ -233,17 +264,10 @@ function cleanDraft(d) {
     return undefined;
   const items = [];
   for (const it of d.items) {
-    if (!isObj(it) || !okStr(it.ex) || okInt(it.min) === null || okInt(it.max) === null || !Array.isArray(it.sets))
-      return undefined;
-    const sets = [];
-    for (const s of it.sets) {
-      if (!isObj(s)) return undefined;
-      const w = s.w === null || s.w === undefined ? null : okNum(s.w),
-        r = s.r === null || s.r === undefined ? null : okNum(s.r);
-      if ((s.w !== null && s.w !== undefined && w === null) || (s.r !== null && s.r !== undefined && r === null))
-        return undefined;
-      sets.push({ ...s, w, r, done: s.done === true });
-    }
+    if (!isObj(it) || !okStr(it.ex) || okInt(it.min) === null || okInt(it.max) === null) return undefined;
+    const sets = cleanDraftSets(it.sets),
+      full = 'full' in it ? cleanDraftSets(it.full) : null;
+    if (!sets || full === undefined) return undefined;
     items.push({
       ...it,
       ex: okStr(it.ex),
@@ -251,9 +275,10 @@ function cleanDraft(d) {
       max: Math.max(okInt(it.min), okInt(it.max)),
       note: typeof it.note === 'string' ? it.note : '',
       sets,
+      ...(full && { full }),
     });
   }
-  const out = { ...d, items };
+  const out = onlyTrue({ ...d, items }, 'easy');
   if ('editId' in out && !okStr(out.editId)) delete out.editId;
   else if ('editId' in out) out.editId = okStr(out.editId);
   return out;

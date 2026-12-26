@@ -2,7 +2,7 @@
 /* The starting plan, exercises and settings, and the numbers the advice is built on. */
 import { VERSION } from './data.js';
 import { clone } from './numbers.js';
-/** @import { State, PlanItem, Workout, ExerciseType } from './data.js' */
+/** @import { State, PlanItem, Workout, Exercise, ExerciseType } from './data.js' */
 
 /** Smallest weight step by how an exercise is logged. */
 /** @type {Record<ExerciseType, number>} */
@@ -25,6 +25,7 @@ export const DEFAULT_EX = {
   'Leg press': ['Quads', 'kg', ['Hamstrings & glutes']],
   'Leg extension': ['Quads', 'plates'],
   Deadlift: ['Hamstrings & glutes', 'barbell', ['Back']],
+  'Romanian deadlift': ['Hamstrings & glutes', 'barbell', ['Back']],
   'Leg curl': ['Hamstrings & glutes', 'plates'],
   'Barbell curl': ['Biceps', 'kg'],
   'Triceps pushdown': ['Triceps', 'plates'],
@@ -34,6 +35,11 @@ export const DEFAULT_EX = {
   Crunches: ['Abs', 'bw'],
   Plank: ['Abs', 'time'],
 };
+/** One of the exercises above, as saved data. @param {string} name @returns {Exercise} */
+export function defaultExercise(name) {
+  const [muscle, type, also] = DEFAULT_EX[name];
+  return also ? { muscle, type, also: [...also] } : { muscle, type };
+}
 /** One exercise in a workout of the plan. @param {string} ex @param {number} sets @param {number} min @param {number} max @returns {PlanItem} */
 export const planItem = (ex, sets, min, max) => ({ ex, sets, min, max });
 const P = planItem;
@@ -87,13 +93,10 @@ export const DEFAULT_KEY = ['Barbell bench press', 'Back squat', 'Deadlift', 'Se
 
 /** A new, empty log with the default plan. @returns {State} */
 export function fresh() {
-  const exercises = {};
-  for (const [n, [muscle, type, also]] of Object.entries(DEFAULT_EX))
-    exercises[n] = also ? { muscle, type, also: [...also] } : { muscle, type };
   return {
     v: VERSION,
-    settings: { bar: 20, target: 4, protein: 130, key: [...DEFAULT_KEY] },
-    exercises,
+    settings: { bar: 20, target: 4, protein: 130, key: [...DEFAULT_KEY], addWeight: 'all' },
+    exercises: Object.fromEntries(Object.keys(DEFAULT_EX).map(n => [n, defaultExercise(n)])),
     plan: clone(DEFAULT_PLAN),
     sessions: [],
     body: [],

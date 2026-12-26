@@ -11,6 +11,7 @@ import * as recovery from './recovery.js';
 import * as backup from './backup.js';
 import * as dialog from './dialog.js';
 import * as exercise from './exercise.js';
+import * as templates from './templates.js';
 import * as advice from './advice.js';
 import * as toast from './toast.js';
 
@@ -50,6 +51,7 @@ const ACT = {
   ...recovery.actions,
   ...dialog.actions,
   ...exercise.actions,
+  ...templates.actions,
   ...advice.actions,
   ...toast.actions,
 };
