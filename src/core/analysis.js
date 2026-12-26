@@ -203,9 +203,9 @@ function attendanceAdvice(S, index, today) {
       t: `${gap} days since your last session`,
       d:
         gap > 14
-          ? 'Train today with the lighter weights shown, about 90% of your usual.'
+          ? 'Train today: your target weights are already lowered to about 90%.'
           : 'Train today, even if you only have time for part of the workout.',
-      why: `Your last logged session was on ${formatDay(last, +today.slice(0, 4))}. This shows after 6 days without one. After 14 days your target weights drop to about 90%, so you can ease back in.`,
+      why: `Your last logged session was on ${formatDay(last, +today.slice(0, 4))}. This shows after 6 days without one. After 14 days your targets start lower, so you can ease back in.`,
       action,
     };
   const counted = `You trained on ${days(a.days)} in the last 4 full weeks, Monday to Sunday, which is ${avg} a week.`;

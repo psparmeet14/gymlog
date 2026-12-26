@@ -257,6 +257,20 @@ for (const [name, counts, first] of [
     assert.ok(!all.some(t => t.includes('planned sets')), all.join(' | '));
   });
 
+test('insights: low attendance hides low volume even when sets were skipped as well', () => {
+  const skip = (it, n) => grow(it, n).slice(0, 1); // one set of each exercise
+  for (const counts of [
+    [4, 4, 4, 0],
+    [2, 2, 2, 2],
+    [3, 3, 3, 3],
+  ]) {
+    const all = titles(log(counts, skip));
+    assert.equal(all.length, 1, all.join(' | '));
+    assert.doesNotMatch(all[0], /planned sets/);
+  }
+  assert.match(titles(log([4, 4, 4, 4], skip))[0], /planned sets/); // the same sets with good attendance
+});
+
 test('insights: 6 days off is flagged, 5 is not', () => {
   const st = log([4, 4, 4, 4]); // the last session is on Sunday 20 Dec
   st.body.push({ date: '2026-12-25', weight: 80, waist: 85, protein: true });
