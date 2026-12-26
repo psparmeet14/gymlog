@@ -28,8 +28,18 @@ export function download(name, text, type = 'application/json') {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
-/** What the screens show: tab, chart range, open chart and session, how many sessions are listed, and the message after finishing a workout. */
-export const ui = { tab: 'today', range: '1Y', detail: null, shown: 30, open: null, flash: null, flashBackup: false };
+/** What the screens show: tab, chart range, open chart and session, how many sessions are listed, the message after finishing a workout, and which workout of the plan is being reordered. */
+export const ui = {
+  tab: 'today',
+  range: '1Y',
+  detail: null,
+  shown: 30,
+  open: null,
+  flash: null,
+  flashBackup: false,
+  /** @type {number|null} */
+  reorder: null,
+};
 export const view = $('#view');
 export const innerW = () => Math.min(560, document.documentElement.clientWidth) - 24 - 26; // main padding + card padding/border
 

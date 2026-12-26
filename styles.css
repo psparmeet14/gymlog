@@ -115,6 +115,13 @@ p {
 .num {
   font-variant-numeric: tabular-nums;
 }
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.mid {
+  align-items: center;
+}
 
 button,
 select,
@@ -168,6 +175,14 @@ input[type='text'] {
   color: var(--accent);
   font-size: 14px;
   padding: 8px 4px;
+}
+.tall {
+  min-height: 44px;
+}
+.links {
+  display: flex;
+  gap: 14px;
+  flex: none;
 }
 .danger {
   color: var(--bad);
@@ -327,6 +342,35 @@ input[type='text'] {
   display: grid;
   place-items: center;
 }
+.why summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-right: 24px;
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 14px;
+  list-style: none;
+}
+.why summary::-webkit-details-marker {
+  display: none;
+}
+.why p {
+  font-size: 13px;
+  color: var(--ink2);
+  padding-bottom: 8px;
+}
+.go {
+  width: 100%;
+  color: var(--accent);
+  font-weight: 600;
+}
+.next {
+  padding-bottom: 0;
+}
+.next .go {
+  margin-bottom: 12px;
+}
 .big {
   font-size: 26px;
   font-weight: 700;
@@ -357,9 +401,15 @@ input[type='text'] {
 }
 .lift .val {
   text-align: right;
-  min-width: 64px;
+  min-width: 74px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+}
+.lift .lbl {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink2);
 }
 .chip {
   font-size: 12px;
@@ -425,11 +475,41 @@ svg .xh {
 }
 .vol {
   display: grid;
-  grid-template-columns: 112px 1fr 58px;
-  gap: 8px;
+  grid-template-columns: 100px 1fr 40px 52px 50px;
+  gap: 6px;
   align-items: center;
   padding: 5px 0;
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.vol > :nth-child(n + 3) {
+  text-align: right;
+}
+.chk {
+  display: grid;
+  grid-template-columns: 1fr 54px 60px 66px;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.chk > :nth-child(n + 2) {
+  text-align: right;
+}
+.vol.hd,
+.chk.hd {
+  align-items: end;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--ink2);
+}
+.low {
+  background: var(--warn-bg);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 .vol .track {
   position: relative;
@@ -453,10 +533,6 @@ svg .xh {
   width: 2px;
   background: var(--ink2);
   border-radius: 1px;
-}
-.vol .n {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 .stats {
   display: grid;
@@ -492,6 +568,7 @@ label.f select {
   height: 44px;
 }
 .toggle input {
+  flex: none;
   width: 22px;
   height: 22px;
   accent-color: var(--accent);
@@ -542,6 +619,26 @@ label.f select {
   font-size: 11px;
   color: var(--muted);
   text-align: center;
+}
+.exname {
+  min-height: 44px;
+  text-align: left;
+  color: var(--accent);
+}
+.mv {
+  display: grid;
+  grid-template-columns: 1fr 48px 48px;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 14px;
+}
+.mv .btn {
+  padding: 0;
+  font-size: 18px;
+}
+.mv .btn:disabled {
+  opacity: 0.3;
 }
 .empty {
   color: var(--muted);
@@ -713,10 +810,40 @@ dialog::backdrop {
 }
 dialog h2 {
   margin-bottom: 10px;
+  outline: none;
 }
 dialog .f {
   margin: 8px 0;
 }
 dialog .row {
   margin-top: 14px;
+}
+.picks {
+  border: 0;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 8px;
+}
+.picks.one {
+  grid-template-columns: 1fr;
+}
+.picks legend {
+  font-size: 12px;
+  color: var(--ink2);
+  padding: 0;
+}
+.picks .toggle {
+  font-size: 14px;
+}
+.picks .toggle[hidden] {
+  display: none;
+}
+dialog .stick {
+  position: sticky;
+  bottom: -16px;
+  margin: 14px -16px -16px;
+  padding: 10px 16px 16px;
+  background: var(--surface);
 }

@@ -7,9 +7,7 @@ import { clone } from './numbers.js';
 /** Smallest weight step by how an exercise is logged. */
 /** @type {Record<ExerciseType, number>} */
 export const INC = { barbell: 2.5, kg: 2.5, plates: 1, bw: 2.5, time: 0 };
-export const SET_TARGET = 10; // hard sets per muscle per week
-/** Muscles shown in the hard-sets card; the first five are checked for low volume. */
-export const VOLUME_ROWS = ['Chest', 'Back', 'Shoulders', 'Quads', 'Hamstrings & glutes', 'Biceps', 'Triceps'];
+export const SET_TARGET = 10; // sets a week per muscle: the plan check marks muscles that get fewer
 
 /** Main muscle, how it is logged and, for some, the helper muscles. @type {Record<string, [string, ExerciseType, string[]?]>} */
 export const DEFAULT_EX = {
