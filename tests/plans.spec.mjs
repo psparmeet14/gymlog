@@ -32,7 +32,7 @@ test('weight goes up when the first set reaches the top: offered today, kept nex
   page,
 }) => {
   await page.clock.install({ time: MONDAY });
-  acceptDialogs(page);
+  await acceptDialogs(page);
   await seed(page, [one('a', daysAgo(3, MONDAY), 'Lower body 2', BENCH, [30, 9], [30, 9], [30, 8])]);
   await expect.poll(() => sets(page, BENCH)).toEqual([[30, 10], [30, 9], [30, 8]]); // prettier-ignore
   await tick(page, BENCH, 0);
@@ -101,16 +101,18 @@ test('a template can be looked at without changing anything', async ({ page }) =
 test('saying no to the question keeps the plan', async ({ page }) => {
   await seed(page);
   const before = await readState(page);
-  page.on('dialog', d => d.dismiss());
   await tab(page, 'plan');
   await page.getByRole('button', { name: 'Start from a template' }).click();
   await page.getByRole('button', { name: 'Use this plan' }).click();
+  await page.locator('#ask').getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('#ask')).toBeHidden();
+  await expect(page.locator('#dlg')).toBeVisible(); // back at the template
   expect(await readState(page)).toEqual(before);
   expect((await listSnapshots(page)).filter(s => s.reason === 'Before a new plan')).toHaveLength(0);
 });
 
 test('applying a template keeps a copy first and leaves every session in place', async ({ page }) => {
-  const asked = acceptDialogs(page);
+  const asked = await acceptDialogs(page);
   await seed(page);
   const before = await readState(page);
   await tab(page, 'plan');
@@ -135,7 +137,7 @@ test('applying a template keeps a copy first and leaves every session in place',
 });
 
 test('a workout with ticked sets stays when a template is applied', async ({ page }) => {
-  const asked = acceptDialogs(page);
+  const asked = await acceptDialogs(page);
   await seed(page);
   await workout(page).selectOption('Upper body 1');
   await tick(page, BENCH, 0);
@@ -153,7 +155,7 @@ test('an easier workout: 2 sets for half the reps, marked, and the next normal t
   page,
 }) => {
   await page.clock.install({ time: MONDAY });
-  acceptDialogs(page);
+  await acceptDialogs(page);
   const errors = watchErrors(page);
   await seed(page, [one('a', daysAgo(3, MONDAY), 'Lower body 2', BENCH, [30, 9], [30, 9], [30, 8])]);
   const normal = [[30, 10], [30, 9], [30, 8]]; // prettier-ignore
@@ -238,7 +240,7 @@ test('new controls are at least 44 px high and nothing scrolls sideways at 360 p
   const fits = async () =>
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await tick(page, BENCH, 0);
-  await tall(page.locator('.easier'));
+  await tall(page.locator('.roomy'));
   await tall(page.getByRole('button', { name: 'Use 32.5' }));
   await fits();
   await tab(page, 'plan');

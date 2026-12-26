@@ -6,10 +6,16 @@ import { doneCount } from '../core/progression.js';
 import { plannedSets, setCount } from '../core/analysis.js';
 import { renameWorkout, workoutNameProblem, moveItem } from '../core/edit.js';
 import { S, setState, save, commit } from '../store.js';
-import { $, esc, plural, ui, view, render } from './common.js';
+import { $, esc, plural, ui, view, render, isIOS } from './common.js';
 import { exOptions } from './log.js';
 import { pickExercise } from './dialog.js';
 import { backupCard } from './backup.js';
+import { calendarCard } from './calendar.js';
+import { askText } from './ask.js';
+import { toast } from './toast.js';
+import { refreshTimer } from './timer.js';
+import { canVibrate } from './sound.js';
+import { canKeepAwake } from './awake.js';
 /** @import { PlanItem, Workout } from '../core/data.js' */
 
 /** @param {PlanItem} it @param {number} k */
@@ -55,12 +61,28 @@ const ADD_WEIGHT = {
   first:
     'When your first set reaches the top, Today offers the next weight for your other sets, and next time you start with it. If your first set there falls below the range, you go back a step until two sets reach the top.',
 };
+/** A setting that is on or off. @param {'sound'|'awake'} f @param {string} label @param {string} more @param {boolean} [can] */
+const toggle = (f, label, more, can = true) =>
+  `<label class="toggle roomy"><input type="checkbox" role="switch" data-chg="switch" data-f="${f}"${S.settings[f] && can ? ' checked' : ''}${can ? '' : ' disabled'}><span>${label}<small>${more}</small></span></label>`;
+const workoutSettings = () =>
+  toggle(
+    'sound',
+    `${canVibrate() ? 'Sound and vibration' : 'Sound'} when a rest is over`,
+    `Rest is 3:00 after sets of up to 6 reps, 2:30 up to 10, 2:00 up to 12 and 1:30 above.${isIOS() ? ' With the iPhone on silent there is no sound.' : ''}`,
+  ) +
+  toggle(
+    'awake',
+    'Keep the screen on during a workout',
+    canKeepAwake() ? "The timer can't alert you through a locked screen." : "This browser can't do that.",
+    canKeepAwake(),
+  );
 export function renderPlan() {
   view.innerHTML = `<h1>Plan</h1><p class="sub">${plural(S.plan.length, 'workout')}, in rotation. Keep the exercises fixed for 12 weeks.</p>
   ${S.plan.map(workoutCard).join('')}
   <button class="ghost" data-act="addworkout">+ Add workout</button>
   <button class="ghost" data-act="templates">Start from a template</button>
   ${planCheck()}
+  ${calendarCard()}
   <section class="card"><h3>Exercises</h3><p class="small ink2">Tap an exercise in a workout to rename it or change its muscles, or choose any other here.</p>
     <label class="f" style="margin-top:8px">Edit an exercise<select data-chg="editex"><option value="">Choose…</option>${exOptions()}</select></label></section>
   <section class="card"><h3>Settings</h3><div class="row">
@@ -68,7 +90,8 @@ export function renderPlan() {
     <label class="f">Sessions / week<input type="text" inputmode="numeric" data-chg="setting" data-f="target" value="${esc(S.settings.target)}"></label>
     <label class="f">Protein (g)<input type="text" inputmode="numeric" data-chg="setting" data-f="protein" value="${esc(S.settings.protein)}"></label></div>
     <label class="f" style="margin-top:12px">Add weight when<select data-chg="addweight"><option value="all">Every set reaches the top of the range</option><option value="first"${S.settings.addWeight === 'first' ? ' selected' : ''}>The first set reaches the top</option></select></label>
-    <p class="small ink2" style="margin-top:6px">${ADD_WEIGHT[S.settings.addWeight]}</p></section>
+    <p class="small ink2" style="margin-top:6px">${ADD_WEIGHT[S.settings.addWeight]}</p>
+    ${workoutSettings()}</section>
   ${backupCard()}`;
 }
 /** Today's workout is made again from the changed plan, unless it is under way. */
@@ -108,36 +131,47 @@ export const actions = {
     const row = $(`[data-p="${pi}"] [data-k="${k + by}"]`);
     ($(`[data-by="${by}"]:enabled`, row) || $('button:enabled', row)).focus();
   },
-  addworkout() {
-    const n = prompt('Workout name');
-    if (n && n.trim()) {
-      S.plan.push({ name: n.trim(), items: [] });
-      save();
-      render();
-    }
+  async addworkout() {
+    const name = await askText({
+      title: 'Add a workout',
+      label: 'Name',
+      ok: 'Add',
+      problem: n => workoutNameProblem(S.plan, -1, n),
+    });
+    if (name === null) return;
+    S.plan.push({ name, items: [] });
+    save();
+    render();
   },
-  renameworkout(b) {
-    const pi = workoutOf(b),
-      n = prompt('New name. Past sessions of this workout get it too.', S.plan[pi].name);
-    if (n === null) return;
-    const problem = workoutNameProblem(S.plan, pi, n);
-    if (problem) {
-      alert(problem);
-      return;
-    }
-    setState(renameWorkout(S, pi, n.trim()));
+  async renameworkout(b) {
+    const pi = workoutOf(b);
+    const name = await askText({
+      title: 'Rename workout',
+      text: 'Past sessions of this workout get the new name too.',
+      label: 'Name',
+      value: S.plan[pi].name,
+      ok: 'Rename',
+      problem: n => workoutNameProblem(S.plan, pi, n),
+    });
+    if (name === null) return;
+    setState(renameWorkout(S, pi, name));
     commit();
     render();
   },
   rmworkout(b) {
-    const pi = workoutOf(b);
-    if (confirm(`Remove ${S.plan[pi].name} from the plan?`)) {
-      S.plan.splice(pi, 1);
-      ui.reorder = null;
+    const pi = workoutOf(b),
+      [gone] = S.plan.splice(pi, 1);
+    ui.reorder = null;
+    refreshDraft();
+    save();
+    render();
+    toast(`Removed ${gone.name} from the plan`, 'Undo', () => {
+      if (S.plan.some(p => p.name === gone.name)) return;
+      S.plan.splice(Math.min(pi, S.plan.length), 0, gone);
       refreshDraft();
       save();
       render();
-    }
+    });
   },
 };
 export const changes = {
@@ -157,6 +191,11 @@ export const changes = {
     refreshDraft();
     commit();
     render();
+  },
+  switch(el) {
+    S.settings[el.dataset.f] = el.checked;
+    save();
+    refreshTimer();
   },
   setting(el) {
     const v = parseFloat(el.value);

@@ -7,6 +7,7 @@ import { commit, setState } from '../store.js';
 import { today } from '../clock.js';
 import { esc, plural, capitalize, download, view, render } from './common.js';
 import { snapsHtml, leaveRecovery } from './backup.js';
+import { ask } from './ask.js';
 import { reloadWithUpdate } from './update.js';
 
 export function renderRecovery() {
@@ -44,22 +45,26 @@ export const actions = {
     }
     download(`gymlog-saved-data-${today()}.${json ? 'json' : 'txt'}`, r.raw, json ? 'application/json' : 'text/plain');
   },
-  rckeep() {
+  async rckeep() {
     const st = store.recovery.repaired;
-    if (!leaveRecovery()) return;
+    if (!(await leaveRecovery())) return;
     setState(st);
     commit();
     render();
   },
-  rcfresh() {
+  async rcfresh() {
+    // Without a kept copy, leaveRecovery() asks a stronger question instead.
     if (
-      !confirm(
-        'Start with an empty log? The unreadable data stays in the kept copy, which you can download later from Plan → Backup.',
-      )
+      store.rescued(store.recovery.raw) &&
+      !(await ask({
+        title: 'Start with an empty log?',
+        text: 'The unreadable data stays in the kept copy, which you can download later from Plan → Backup.',
+        ok: 'Start fresh',
+        danger: true,
+      }))
     )
       return;
-    if (!confirm('Start fresh now?')) return;
-    if (!leaveRecovery()) return;
+    if (!(await leaveRecovery())) return;
     setState(fresh());
     commit();
     render();

@@ -28,6 +28,26 @@ export function download(name, text, type = 'application/json') {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
+/** Hands a file to the phone's share sheet where there is one, else downloads it. False when the person cancelled. @param {string} name @param {string} text @param {string} [type] */
+export async function saveFile(name, text, type = 'application/json') {
+  try {
+    const file = new File([text], name, { type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file] });
+      return true;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return false;
+  }
+  download(name, text, type);
+  return true;
+}
+export const isIOS = () =>
+  /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const isStandalone = () =>
+  /** @type {any} */ (navigator).standalone === true ||
+  (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+
 /** What the screens show: tab, chart range, open chart and session, how many sessions are listed, the message after finishing a workout, and which workout of the plan is being reordered. */
 export const ui = {
   tab: 'today',

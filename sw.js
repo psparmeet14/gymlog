@@ -18,17 +18,22 @@ const SHELL = [
   'src/clock.js',
   'src/snapshots.js',
   'src/core/analysis.js',
+  'src/core/calendar.js',
   'src/core/data.js',
   'src/core/dates.js',
   'src/core/defaults.js',
   'src/core/edit.js',
   'src/core/numbers.js',
   'src/core/progression.js',
+  'src/core/rest.js',
   'src/core/strength.js',
   'src/core/templates.js',
   'src/ui/advice.js',
   'src/ui/app.js',
+  'src/ui/ask.js',
+  'src/ui/awake.js',
   'src/ui/backup.js',
+  'src/ui/calendar.js',
   'src/ui/charts.js',
   'src/ui/common.js',
   'src/ui/dialog.js',
@@ -38,7 +43,9 @@ const SHELL = [
   'src/ui/plan.js',
   'src/ui/progress.js',
   'src/ui/recovery.js',
+  'src/ui/sound.js',
   'src/ui/templates.js',
+  'src/ui/timer.js',
   'src/ui/toast.js',
   'src/ui/today.js',
   'src/ui/update.js',
@@ -77,7 +84,9 @@ sw.addEventListener('message', e => {
 
 sw.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.pathname.endsWith('.ics')) return; // calendar files: the phone's calendar needs them from the site itself
   e.respondWith(
     (async () => {
       const cache = await caches.open(CACHE);

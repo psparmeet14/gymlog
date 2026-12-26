@@ -5,7 +5,7 @@ import { seed, readRaw, acceptDialogs, tab, chooseFile } from './helpers.mjs';
 const XSS = '"><img src=x onerror="window.__xss=1">';
 
 test('values from a crafted backup are checked and escaped, and no script runs', async ({ page }) => {
-  acceptDialogs(page);
+  await acceptDialogs(page);
   await seed(page);
   await tab(page, 'plan');
   const today = await page.evaluate(() => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; });

@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { seed, readRaw, acceptDialogs, tab, chooseFile, exportText, eraseAll, logOneSet, sampleSessions } from './helpers.mjs';
 
 test('export, erase, import gives identical data', async ({ page }) => {
-  acceptDialogs(page);
+  await acceptDialogs(page);
   const before = await seed(page);
   await tab(page, 'plan');
   const file = await exportText(page);
@@ -29,7 +29,7 @@ test('the backup card shows when the last backup was and what is new since', asy
 });
 
 test('a week after the last backup, finishing a workout offers a backup once a day', async ({ page }) => {
-  acceptDialogs(page);
+  await acceptDialogs(page);
   const start = new Date('2026-11-01T09:00:00');
   await page.clock.install({ time: start });
   await seed(page, sampleSessions(4, start));
@@ -58,7 +58,7 @@ test('a week after the last backup, finishing a workout offers a backup once a d
 });
 
 test('files that are not Gymlog backups are refused and nothing changes', async ({ page }) => {
-  const seen = acceptDialogs(page);
+  const seen = await acceptDialogs(page);
   const before = await seed(page);
   await tab(page, 'plan');
   const cases = [
@@ -76,7 +76,7 @@ test('files that are not Gymlog backups are refused and nothing changes', async 
 });
 
 test('a backup with some unreadable records restores the rest and says what was left out', async ({ page }) => {
-  const seen = acceptDialogs(page);
+  const seen = await acceptDialogs(page);
   await seed(page);
   await tab(page, 'plan');
   await chooseFile(page, 'mixed.json', {

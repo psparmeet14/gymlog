@@ -13,15 +13,16 @@
  * @typedef {{ name: string, items: PlanItem[] }} Workout
  * @typedef {{ date: string, weight: number|null, waist: number|null, protein: boolean }} BodyEntry
  * @typedef {'all'|'first'} AddWeight  When the weight goes up: every set, or the first set, reached the top of the range.
- * @typedef {{ bar: number, target: number, protein: number, key: string[], addWeight: AddWeight }} Settings  Bar weight, sessions a week, protein grams, key lifts, progression.
+ * @typedef {{ bar: number, target: number, protein: number, key: string[], addWeight: AddWeight, sound: boolean, awake: boolean }} Settings  Bar weight, sessions a week, protein grams, key lifts, progression, sound and vibration when a rest ends, screen kept on during a workout.
  * @typedef {{ w: number|null, r: number|null, done: boolean }} DraftSet
  * @typedef {{ ex: string, min: number, max: number, note: string, sets: DraftSet[], full?: DraftSet[] }} DraftItem  `full`: the normal sets, while the workout is an easier one.
- * @typedef {{ made: string, date: string, name: string, items: DraftItem[], editId?: string, dateSet?: boolean, easy?: boolean }} Draft  The workout in progress.
+ * @typedef {{ from: number, secs: number }} Rest  A rest between sets: when it began, in ms, and how long it is.
+ * @typedef {{ made: string, date: string, name: string, items: DraftItem[], editId?: string, dateSet?: boolean, easy?: boolean, started?: number, rest?: Rest }} Draft  The workout in progress. `started`: when the first set was ticked, in ms.
  * @typedef {{ v: number, settings: Settings, exercises: Record<string, Exercise>, plan: Workout[], sessions: Session[], body: BodyEntry[], draft: Draft|null }} State
  * @typedef {Record<string, number>} Dropped  Records left out, counted by kind ('sessions', 'sets', …).
  */
 
-const VERSION = 3; // version of the saved data this code writes
+const VERSION = 4; // version of the saved data this code writes
 const MUSCLES = [
   'Chest',
   'Back',
@@ -71,6 +72,8 @@ const MIGRATIONS = {
       out.exercises = { ...s.exercises, [name]: { muscle: 'Hamstrings & glutes', type: 'barbell', also: ['Back'] } };
     return out;
   },
+  // Version 4 added the sound and screen settings, and the times a workout in progress keeps.
+  3: s => ({ ...s, v: 4, ...(isObj(s.settings) && { settings: { ...s.settings, sound: true, awake: true } }) }),
 };
 
 const isObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -240,6 +243,7 @@ function cleanSettings(s, defaults) {
   for (const k of Object.keys(defaults)) if (!(k in out)) out[k] = defaults[k];
   for (const k of ['bar', 'target', 'protein']) out[k] = okNum(out[k], 1e-9) ?? defaults[k];
   if (!ADD_WEIGHT.includes(out.addWeight)) out.addWeight = defaults.addWeight;
+  for (const k of ['sound', 'awake']) out[k] = out[k] !== false;
   out.key = Array.isArray(out.key) ? out.key.filter(x => typeof x === 'string' && x.trim()) : [...defaults.key];
   return out;
 }
@@ -279,6 +283,9 @@ function cleanDraft(d) {
     });
   }
   const out = onlyTrue({ ...d, items }, 'easy');
+  // Times are only for the timer: leave out ones that make no sense instead of losing the workout.
+  if (!(okNum(out.started) > 0)) delete out.started;
+  if (!isObj(out.rest) || !(okNum(out.rest.from) > 0) || !(okNum(out.rest.secs) > 0)) delete out.rest;
   if ('editId' in out && !okStr(out.editId)) delete out.editId;
   else if ('editId' in out) out.editId = okStr(out.editId);
   return out;

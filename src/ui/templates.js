@@ -7,6 +7,7 @@ import { S, setState, commit, snapshotNow } from '../store.js';
 import { $, esc, plural, ui, render } from './common.js';
 import { exInfo } from './log.js';
 import { dlg } from './dialog.js';
+import { ask } from './ask.js';
 import { checkTable, perWeek } from './plan.js';
 
 /** The template being shown. */
@@ -52,7 +53,12 @@ export const actions = {
         ? "This browser can't keep earlier versions, so export a backup first if you may want your current plan back."
         : 'A copy of everything as it is now is kept first, under Backup → Earlier versions.';
     const going = S.draft && doneCount(S.draft) ? ' The workout you have in progress stays.' : '';
-    if (!confirm(`Replace your plan (${plural(S.plan.length, 'workout')}) with ${t.name}? ${copy}${going}`)) return;
+    const yes = await ask({
+      title: `Replace your plan (${plural(S.plan.length, 'workout')}) with ${t.name}?`,
+      text: copy + going,
+      ok: 'Replace plan',
+    });
+    if (!yes) return;
     await snapshotNow('Before a new plan');
     setState(applyTemplate(S, t));
     commit();

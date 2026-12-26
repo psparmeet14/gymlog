@@ -14,6 +14,9 @@ import * as exercise from './exercise.js';
 import * as templates from './templates.js';
 import * as advice from './advice.js';
 import * as toast from './toast.js';
+import * as ask from './ask.js';
+import * as timer from './timer.js';
+import * as calendar from './calendar.js';
 
 /** @type {Record<string, () => void>} */
 const VIEWS = {
@@ -26,15 +29,17 @@ function render() {
   document.body.classList.toggle('recovering', !!store.recovery);
   if (store.recovery) {
     recovery.renderRecovery();
+    timer.refreshTimer();
     return;
   }
   VIEWS[ui.tab]();
   for (const b of document.querySelectorAll('#tabs button'))
     (b.toggleAttribute('aria-current', false),
       /** @type {HTMLElement} */ (b).dataset.tab === ui.tab && b.setAttribute('aria-current', 'page'));
+  timer.refreshTimer();
 }
 
-/** Buttons, by their data-act. Each gets the button that was tapped. @type {Record<string, (b: HTMLElement) => any>} */
+/** Buttons, by their data-act. Each gets the button that was tapped, and the click. @type {Record<string, (b: HTMLElement, e: MouseEvent) => any>} */
 const ACT = {
   tab(b) {
     ui.tab = b.dataset.tab;
@@ -54,9 +59,12 @@ const ACT = {
   ...templates.actions,
   ...advice.actions,
   ...toast.actions,
+  ...ask.actions,
+  ...timer.actions,
+  ...calendar.actions,
 };
 /** Inputs and selects, by their data-chg. @type {Record<string, (el: any) => any>} */
-const CHG = { ...today.changes, ...progress.changes, ...plan.changes, ...exercise.changes };
+const CHG = { ...today.changes, ...progress.changes, ...plan.changes, ...exercise.changes, ...calendar.changes };
 
 /** Connects the page's events. Called once. */
 export function start() {
@@ -65,7 +73,7 @@ export function start() {
     const t = /** @type {Element} */ (e.target),
       b = /** @type {HTMLElement} */ (t.closest('[data-act]'));
     if (b && ACT[b.dataset.act]) {
-      ACT[b.dataset.act](b);
+      ACT[b.dataset.act](b, e);
       return;
     }
     const tip = /** @type {HTMLElement} */ (t.closest('[data-tip]'));
@@ -82,11 +90,16 @@ export function start() {
   });
   document.addEventListener('focusin', e => {
     const el = /** @type {HTMLInputElement} */ (e.target);
-    if (el.matches('[data-inp]')) el.select();
+    if (!el.matches('[data-inp]')) return;
+    el.select();
+    today.keepInView(el);
   });
   document.addEventListener('pointermove', probe);
   document.addEventListener('pointerdown', probe);
   window.addEventListener('resize', () => {
     if (ui.tab === 'progress') render();
+    // The keyboard can make the screen shorter: keep the set being typed in above the bar.
+    const el = document.activeElement;
+    if (el && el.matches('[data-inp]')) today.keepInView(el);
   });
 }

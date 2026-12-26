@@ -3,7 +3,8 @@
 import { num } from '../core/numbers.js';
 import { fmtSets } from '../core/strength.js';
 import { dayDiff } from '../core/dates.js';
-import { doneCount, easeDraft, fullDraft } from '../core/progression.js';
+import { doneCount, easeDraft, fullDraft, warmup } from '../core/progression.js';
+import { tickSet } from '../core/rest.js';
 import * as store from '../store.js';
 import { S, save, commit, wantsBackupReminder } from '../store.js';
 import { today, now } from '../clock.js';
@@ -26,6 +27,9 @@ import {
 import { dlg, pickExercise } from './dialog.js';
 import { backupLine } from './backup.js';
 import { adviceHtml } from './advice.js';
+import { toast } from './toast.js';
+import { dockHtml, refreshTimer } from './timer.js';
+import { primeSound } from './sound.js';
 /** @import { LoggedSet } from '../core/data.js' */
 
 /** @param {'w'|'r'} f @param {number|null} v @param {string} ph */
@@ -41,6 +45,16 @@ function offerHtml(it) {
     left = it.sets.filter(s => !s.done).length;
   return `<div class="offer"><span><b>Top of the range.</b> Go up to ${esc(w)} ${unit} for ${left === 1 ? 'the last set' : `the other ${left} sets`}?</span><button class="btn" data-act="stepup">Use ${esc(w)}</button></div>`;
 }
+/** Lighter sets to do before the first exercise, from today's weight. @param {import('../core/data.js').DraftItem} it */
+function warmupHtml(it) {
+  const info = exInfo(it.ex),
+    sets = it.sets.length ? warmup(info, it.sets[0].w, S.settings.bar) : null;
+  if (!sets) return '';
+  const bar = info.type === 'barbell',
+    load = (w, i) => (bar && !w ? 'empty bar' : `${esc(w)}${i && sets[0][0] ? '' : ` ${UNIT[info.type]}`}`),
+    how = sets.length > 1 ? ` That's 50% and 70%${bar ? ', bar included' : " of today's weight"}.` : '';
+  return `<b>Warm-up:</b> ${sets.map(([w, r], i) => `${load(w, i)}\u00a0×\u00a0${r}`).join(', then ')}.${how} Not logged.`;
+}
 /** @param {import('../core/data.js').DraftItem} it @param {number} i */
 function itemHtml(it, i) {
   const info = exInfo(it.ex),
@@ -51,6 +65,7 @@ function itemHtml(it, i) {
     <div class="exh"><h2>${esc(it.ex)}</h2><button class="icon" data-act="exmenu" aria-label="Change exercise">⋯</button></div>
     <p class="hint">${last ? `Last ${fmtDate(last.date)}: ${esc(fmtSets(info, last.sets))}` : 'Not logged before'}${UNIT[info.type] ? ` · ${UNIT[info.type]}` : ''}</p>
     <p class="goal">${it.full ? `Easier: same weight, half the ${t ? 'time' : 'reps'}.` : `${esc(it.note || '')} ${esc(it.min)}–${esc(it.max)} ${t ? 'seconds' : 'reps'}.`}</p>
+    ${i || S.draft.editId ? '' : `<p class="hint warmup" id="warmup">${warmupHtml(it)}</p>`}
     ${it.sets.map((s, j) => `<div class="set${s.done ? ' done' : ''}" data-s="${j}"><span class="n">${j + 1}</span>${t ? '' : stepper('w', s.w, 'kg') + '<span class="x">×</span>'}${stepper('r', s.r, t ? 'sec' : 'reps')}<button class="check" data-act="done" aria-label="Set ${j + 1} done" aria-pressed="${s.done}">✓</button></div>`).join('')}
     <div data-offer aria-live="polite">${offerHtml(it)}</div>
     <div class="between"><button class="link" data-act="addset">+ Add set</button>${it.sets.length > 1 ? '<button class="link muted" data-act="rmset">Remove last set</button>' : ''}</div>
@@ -75,11 +90,12 @@ export function renderToday() {
   if (!names.includes(d.name)) names.unshift(d.name);
   h += `<div class="row"><select data-chg="workout" aria-label="Workout">${names.map(n => `<option${n === d.name ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select><input type="date" data-chg="date" value="${esc(d.date)}" max="${today()}" aria-label="Date"></div>`;
   if (!d.editId)
-    h += `<label class="toggle easier"><input type="checkbox" role="switch" data-chg="easier"${d.easy ? ' checked' : ''}><span>Easier workout<small>2 sets of each, same weight, half the reps</small></span></label>`;
+    h += `<label class="toggle roomy"><input type="checkbox" role="switch" data-chg="easier"${d.easy ? ' checked' : ''}><span>Easier workout<small>2 sets of each, same weight, half the reps</small></span></label>`;
   else if (d.easy) h += '<p class="small ink2">Logged as an easier workout.</p>';
   h += d.items.map(itemHtml).join('');
   h += `<button class="ghost" data-act="addex">+ Add exercise</button>
-    <div class="finish"><button class="primary" data-act="finish">Finish · <span id="cnt">${doneCount(d)}</span> sets</button><button class="link danger" data-act="discard">${d.editId ? 'Cancel edit' : 'Discard'}</button></div>`;
+    <p class="center"><button class="link tall danger" data-act="discard">${d.editId ? 'Cancel edit' : 'Discard workout'}</button></p>
+    ${dockHtml(d)}`;
   view.innerHTML = h;
 }
 
@@ -94,6 +110,20 @@ const refreshOffer = el => {
   const { i, card } = where(el);
   $('[data-offer]', card).innerHTML = offerHtml(S.draft.items[i]);
 };
+/** Scrolls just enough that the set with this control isn't under the bar at the bottom. @param {Element} el @param {boolean} [gently] */
+export function keepInView(el, gently) {
+  const smooth = gently && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.closest('.set').scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
+}
+/** Puts back the workout that was there before, when Undo is tapped. @param {string} text */
+function offerUndo(text) {
+  const before = S.draft;
+  toast(text, 'Undo', () => {
+    S.draft = before;
+    save();
+    render();
+  });
+}
 /** @param {Element} el @param {'w'|'r'} f @param {number|null} val */
 function setField(el, f, val) {
   const { i, s, card } = where(el),
@@ -110,6 +140,7 @@ function setField(el, f, val) {
       }
   save();
   refreshOffer(el);
+  if ($('#warmup', card)) $('#warmup', card).innerHTML = warmupHtml(it);
 }
 /** Typing in a weight or reps box. @param {HTMLInputElement} el */
 export function input(el) {
@@ -127,20 +158,26 @@ export const actions = {
     const v = Math.max(0, num((it.sets[s][f] || 0) + +b.dataset.d * inc));
     $(`[data-inp="${f}"]`, row).value = v;
     setField(b, f, v);
+    keepInView(b);
   },
   done(b) {
     const { i, s, row } = where(b),
       st = S.draft.items[i].sets[s];
     if (!st.done && (st.w == null || !(st.r > 0))) {
-      alert('Enter the weight and reps first.');
+      toast('Enter the weight and reps first.');
       return;
     }
     st.done = !st.done;
+    tickSet(S.draft, i, s, now());
+    if (st.done && S.settings.sound) primeSound();
     save();
     row.classList.toggle('done', st.done);
     b.setAttribute('aria-pressed', st.done);
-    $('#cnt').textContent = doneCount(S.draft);
     refreshOffer(b);
+    refreshTimer();
+    // The timer makes the bar taller: keep the next set clear of it.
+    const next = row.nextElementSibling;
+    keepInView(next.matches('.set') ? next : row, true);
   },
   /** Takes the offer: the sets left get the next weight, at the bottom of the range. */
   stepup(b) {
@@ -196,7 +233,7 @@ export const actions = {
         }))
         .filter(e => e.sets.length);
     if (!entries.length) {
-      alert('Tick at least one set first.');
+      toast('Tick at least one set first.');
       return;
     }
     const prs = [];
@@ -222,21 +259,19 @@ export const actions = {
     window.scrollTo(0, 0);
   },
   discard() {
-    if (!doneCount(S.draft) || confirm('Discard this workout?')) {
-      S.draft = null;
-      save();
-      render();
-    }
+    if (S.draft.editId) offerUndo('Edit cancelled');
+    else if (doneCount(S.draft)) offerUndo('Workout discarded');
+    S.draft = null;
+    save();
+    render();
+    window.scrollTo(0, 0);
   },
 };
 export const changes = {
   workout(el) {
-    if (doneCount(S.draft) && !confirm('Switch workout and lose the sets ticked so far?')) {
-      render();
-      return;
-    }
     const pi = S.plan.findIndex(p => p.name === el.value);
     if (pi < 0) return;
+    if (doneCount(S.draft)) offerUndo(`Switched to ${el.value}. The ticked sets are gone.`);
     const date = S.draft.date,
       dateSet = S.draft.dateSet;
     S.draft = makeDraft(pi, !!S.draft.easy);
@@ -255,6 +290,7 @@ export const changes = {
       S.draft.date = el.value;
       S.draft.dateSet = el.value !== today();
       save();
+      refreshTimer(); // only a workout done today is timed
     }
   },
 };

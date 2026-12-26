@@ -5,9 +5,10 @@ import { fmtSets } from '../core/strength.js';
 import { doneCount } from '../core/progression.js';
 import { S, save, commit } from '../store.js';
 import { today } from '../clock.js';
-import { esc, fmtDate, ui, view, render } from './common.js';
+import { esc, fmtDate, plural, ui, view, render } from './common.js';
 import { idx, exInfo } from './log.js';
 import { toast } from './toast.js';
+import { ask } from './ask.js';
 
 export function renderHistory() {
   const ss = [...idx().sorted].reverse();
@@ -64,8 +65,18 @@ export const actions = {
       render();
     });
   },
-  edit(b) {
-    if (S.draft && doneCount(S.draft) && !confirm('This replaces the workout you have in progress. Continue?')) return;
+  async edit(b) {
+    const ticked = S.draft ? doneCount(S.draft) : 0;
+    if (
+      ticked &&
+      !(await ask({
+        title: 'Replace the workout in progress?',
+        text: `It has ${plural(ticked, 'ticked set')}. Editing this session takes its place on Today.`,
+        ok: 'Edit session',
+        danger: true,
+      }))
+    )
+      return;
     const s = S.sessions.find(x => x.id === b.dataset.id);
     S.draft = {
       editId: s.id,

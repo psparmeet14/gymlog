@@ -38,6 +38,8 @@
 }
 html {
   -webkit-text-size-adjust: 100%;
+  /* What is scrolled into view stays clear of the tabs, the bar on Today and a message (heights set in timer.js and toast.js). */
+  scroll-padding: 8px 0 calc(64px + env(safe-area-inset-bottom) + var(--dock, 0px) + var(--toast, 0px));
 }
 body {
   margin: 0;
@@ -267,14 +269,14 @@ input[type='text'] {
   flex: none;
   border-radius: 10px;
   border: 1.5px solid var(--axis);
-  color: transparent;
+  color: var(--muted);
   font-size: 20px;
-  font-weight: 700;
 }
 .set.done .check {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--on-accent);
+  font-weight: 700;
 }
 .set.done .stp {
   background: var(--accent-soft);
@@ -294,12 +296,52 @@ input[type='text'] {
 .flash b {
   color: var(--good);
 }
-.finish {
+.warmup:empty {
+  display: none;
+}
+.warmup {
+  margin: 0 0 8px;
+}
+#dock {
   position: sticky;
-  bottom: calc(64px + env(safe-area-inset-bottom));
-  padding: 10px 0 4px;
-  background: linear-gradient(transparent, var(--page) 30%);
-  text-align: center;
+  bottom: calc(56px + env(safe-area-inset-bottom)); /* on top of the tabs */
+  z-index: 4;
+  margin: 8px -12px -32px; /* over the page's side and bottom padding */
+  padding: 0 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--hair);
+}
+.sofar,
+.rest {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+}
+.sofar .primary {
+  flex: none;
+  width: auto;
+  height: 44px;
+}
+.rest {
+  margin: 0 -12px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--hair);
+}
+.rest[hidden] {
+  display: none;
+}
+.rest .big {
+  flex: 1;
+}
+.rest.over {
+  background: var(--good-bg);
+  color: var(--good);
+  font-weight: 600;
+}
+.rest .btn {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 /* Progress */
@@ -574,12 +616,12 @@ label.f select {
   accent-color: var(--accent);
 }
 
-.easier {
+.roomy {
   height: auto;
   min-height: 44px;
   margin: 8px 2px 0;
 }
-.easier small {
+.roomy small {
   display: block;
   font-size: 13px;
   color: var(--ink2);
@@ -702,6 +744,44 @@ dialog h3 {
   text-align: center;
 }
 
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  margin: 10px 0;
+}
+.days button {
+  height: 44px;
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+  font-size: 14px;
+  color: var(--ink2);
+}
+.days button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+/* Below 16 px an iPhone zooms in on what is tapped. */
+#training select,
+#ask input {
+  font-size: 16px;
+}
+#training .btn:disabled,
+#training .link:disabled,
+#training [aria-disabled='true'] {
+  opacity: 0.4;
+}
+a.primary {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}
+#training > p:last-child {
+  margin-top: 8px;
+}
+
 /* Backup, earlier versions, recovery */
 .status {
   display: flex;
@@ -802,7 +882,7 @@ body.recovering {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(68px + env(safe-area-inset-bottom));
+  bottom: calc(68px + env(safe-area-inset-bottom) + var(--dock, 0px));
   z-index: 10;
   display: flex;
   align-items: center;
@@ -862,6 +942,28 @@ dialog {
 }
 dialog::backdrop {
   background: rgba(0, 0, 0, 0.45);
+}
+/* Questions come up from the bottom, near the thumb; with something to type they sit at the top, clear of the keyboard. */
+#ask {
+  width: min(100vw, 560px);
+  max-width: none;
+  margin: auto auto 0;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  border-radius: 16px 16px 0 0;
+}
+#ask.typing {
+  width: min(92vw, 420px);
+  margin: calc(24px + env(safe-area-inset-top)) auto auto;
+  padding-bottom: 16px;
+  border-radius: 16px;
+}
+#ask .btn,
+#ask .primary {
+  height: 48px;
+}
+.primary.stop {
+  background: var(--bad);
+  color: var(--page);
 }
 dialog h2 {
   margin-bottom: 10px;

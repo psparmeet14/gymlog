@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { seed, readRaw, startWith, acceptDialogs, tab, chooseFile, listSnapshots, getSnapshot, restoreSnapshot, eraseAll, sampleSessions, KEY } from './helpers.mjs';
 
 test('restoring a backup keeps a copy that brings back the previous data exactly', async ({ page }) => {
-  acceptDialogs(page);
+  await acceptDialogs(page);
   const before = await seed(page);
   await tab(page, 'plan');
   await chooseFile(page, 'other.json', { v: 1, sessions: [] });
@@ -13,7 +13,7 @@ test('restoring a backup keeps a copy that brings back the previous data exactly
 });
 
 test('erasing keeps a copy that brings back the previous data exactly', async ({ page }) => {
-  acceptDialogs(page);
+  await acceptDialogs(page);
   const before = await seed(page);
   await eraseAll(page);
   await expect.poll(async () => JSON.parse(await readRaw(page)).sessions.length).toBe(0);
@@ -23,7 +23,7 @@ test('erasing keeps a copy that brings back the previous data exactly', async ({
 });
 
 test('importing history keeps a copy first, and importing the same file twice adds nothing', async ({ page }) => {
-  acceptDialogs(page);
+  await acceptDialogs(page);
   const before = await seed(page, sampleSessions(3));
   await tab(page, 'plan');
   const file = { format: 'gymlog-history', sessions: sampleSessions(5) };
@@ -39,17 +39,17 @@ test('importing history keeps a copy first, and importing the same file twice ad
 
 test('data saved by version 1 is upgraded on opening, with a copy of the old data kept first', async ({ page }) => {
   const st = JSON.parse(await seed(page));
-  // The same log as version 1 saved it: no helper muscles, progression setting or Romanian deadlift.
+  // The same log as version 1 saved it: no helper muscles, Romanian deadlift or newer settings.
   for (const e of Object.values(st.exercises)) delete e.also;
   delete st.exercises['Romanian deadlift'];
-  delete st.settings.addWeight;
+  for (const k of ['addWeight', 'sound', 'awake']) delete st.settings[k];
   const old = JSON.stringify({ ...st, v: 1 });
   await startWith(page, old);
-  await expect.poll(async () => JSON.parse(await readRaw(page)).v).toBe(3);
+  await expect.poll(async () => JSON.parse(await readRaw(page)).v).toBe(4);
   const now = JSON.parse(await readRaw(page));
   expect(now.exercises['Barbell bench press'].also).toEqual(['Triceps']);
   expect(now.exercises['Romanian deadlift']).toBeTruthy();
-  expect(now.settings).toEqual({ ...st.settings, addWeight: 'all' });
+  expect(now.settings).toEqual({ ...st.settings, addWeight: 'all', sound: true, awake: true });
   expect({ ...now, v: 1, exercises: st.exercises, settings: st.settings }).toEqual({ ...st, v: 1 }); // nothing else changed
   const snap = (await listSnapshots(page)).find(s => s.reason === 'Before update');
   expect((await getSnapshot(page, snap.id)).data).toBe(old);
@@ -92,18 +92,18 @@ test('only the newest 10 daily copies and 5 other copies are kept', async ({ pag
 
 test('without IndexedDB the app still works and says earlier versions are not kept', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true }));
-  const seen = acceptDialogs(page);
+  const seen = await acceptDialogs(page);
   await seed(page);
   await tab(page, 'plan');
   await page.locator('details.snaps summary').click();
   await expect(page.locator('#snaplist')).toContainText("can't be kept in this browser");
   await eraseAll(page);
   await expect.poll(async () => JSON.parse(await readRaw(page)).sessions.length).toBe(0);
-  expect(seen).toContain('This cannot be undone. Erase?');
+  expect(seen[0]).toContain("It can't be undone, because this browser can't keep earlier versions.");
 });
 
 test('a damaged saved state can be replaced from an earlier version on the recovery screen', async ({ page }) => {
-  acceptDialogs(page);
+  await acceptDialogs(page);
   const good = await seed(page);
   await page.evaluate(() => window.gymlog.importData({ v: 1, sessions: [] }));   // leaves "Before restoring a backup" = good
   await startWith(page, '{"v":1,"sessions":[');
