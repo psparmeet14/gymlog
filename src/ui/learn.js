@@ -111,7 +111,7 @@ function resultHtml(p, r) {
   return `<p class="small ink2">Each day, ${TO[p.goal]}:</p>
     <div class="stats four"><div><b>${r.calories.toLocaleString('en')}</b><span>calories</span></div><div><b>${r.protein} g</b><span>protein</span></div><div><b>${r.fat} g</b><span>fat</span></div><div><b>${r.carbs} g</b><span>carbs</span></div></div>
     ${r.floored ? `<p class="hint-box">This is the lowest target Gymlog shows for ${LOWEST[p.sex]}.${p.goal === 'lose' ? ` A slower loss is safer.${lossNote(r) || ''}` : ''}</p>` : ''}
-    <p class="small">An estimate. Follow it for two weeks, then let your weekly average decide. Change by 100–200 calories if you are off pace.</p>
+    <p class="small">An estimate. Follow it for two weeks, then let your weekly average decide. ${r.noLess ? "If you are off pace, eat 100–200 calories more or walk more, but don't eat less." : 'Change by 100–200 calories if you are off pace.'}</p>
     ${r.protein === S.settings.protein ? `<p class="small ink2" style="margin-top:8px">${r.protein} g is your protein target.</p>` : `<button class="btn go" data-act="useprotein" data-g="${r.protein}">Use this protein target</button>`}
     ${how(p, r)}`;
 }

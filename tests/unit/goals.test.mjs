@@ -166,9 +166,11 @@ test('weekly weight against 4 weeks earlier', () => {
   assert.equal(at(27), null); // one is a day too late
 });
 
+/** Sex and sessions not filled in. */
+const someone = { sex: null, daily: 'sit', sessions: null };
 /** Advice for a week that changed by `pct`, and 4 weeks that changed by `monthPct`. */
 const advice = (goal, pct, { monthPct = null, kg = 80, age = 30, height = 180 } = {}) =>
-  G.paceAdvice(goal, { kg, n: 5, nBefore: 5, change: 0, pct, monthPct }, { age, height });
+  G.paceAdvice(goal, { kg, n: 5, nBefore: 5, change: 0, pct, monthPct }, { ...someone, age, height });
 
 test('losing fat: 0.5–1% a week', () => {
   assert.match(advice('lose', -1.05), /^Faster than .* If next week is the same, eat 100–200 calories more a day\.$/);
@@ -208,7 +210,7 @@ test('one decimal, the same for what is shown and what is judged', () => {
   assert.deepEqual([0.75, (0.6 / 80) * 100, 0.74, -0.75, -0.04, 0].map(G.shown), [0.8, 0.8, 0.7, -0.8, -0, 0]);
   const edge = kg => {
     const w = G.weeklyWeight(body(...week(0, kg), ...week(7, 80)), TODAY);
-    return [G.shown(w.pct), G.paceAdvice('lose', w, { age: 30, height: 180 }).split(' ')[0]];
+    return [G.shown(w.pct), G.paceAdvice('lose', w, { ...someone, age: 30, height: 180 }).split(' ')[0]];
   };
   assert.deepEqual([79.2, 79.16, 79.1, 79.64, 79.7].map(edge), [
     [-1, 'On'], // 0.8 ÷ 80
@@ -232,6 +234,32 @@ test('under 18 or underweight, nobody is told to eat less', () => {
       }
   assert.match(advice('maintain', -1, { kg: 59 }), /more a day/);
   assert.match(advice('lose', -0.1, { age: null, height: null, kg: 59 }), /less a day/); // height not known: can't tell
+});
+
+test('nobody is told to eat less when that would go under the lowest target', () => {
+  // Woman, 60, 155 cm, no training, sitting: burns (10 × kg + 968.75 − 300 − 161) × 1.2. The lowest target is 1200, so 200 less needs 1400.
+  const who = { sex: 'female', age: 60, height: 155, daily: 'sit', sessions: 0 },
+    say = (goal, kg, pct, monthPct = null, more = {}) =>
+      G.paceAdvice(goal, { kg, n: 5, nBefore: 5, change: 0, pct, monthPct }, { ...who, ...more });
+  const why = 'Eating less would take you under the lowest target Gymlog shows.';
+  assert.equal(
+    say('lose', 50, -0.1),
+    `Slower than the 0.5–1% a week to aim for. If next week is the same, walk more. ${why}`,
+  );
+  assert.equal(
+    say('maintain', 50, 0.6),
+    `Going up by more than 0.25% a week. If next week is the same, walk more. ${why}`,
+  );
+  assert.equal(
+    say('gain', 50, 0, 1.4),
+    `Up 1.4% in 4 weeks: faster than the 0.5–1% a month to aim for. Walk more. ${why}`,
+  );
+  // The step is up to 200 calories, so a target of 1350 is too close and 1400 isn't.
+  assert.match(say('maintain', 62, 0.6), /walk more\. Eating less/); // burns 1353 → 1350
+  assert.match(say('maintain', 66, 0.6), /eat 100–200 calories less a day or walk more\.$/); // burns 1401 → 1400
+  // Eating more is still fine there, and with an answer missing it can't tell.
+  assert.match(say('lose', 50, -1.5), /eat 100–200 calories more a day\.$/);
+  assert.match(say('lose', 50, -0.1, null, { sex: null }), /eat 100–200 calories less a day or walk more\.$/);
 });
 
 test('waist against height, cut to 2 decimals so that 0.50 always means half or more', () => {

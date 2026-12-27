@@ -73,7 +73,7 @@ function paceHtml() {
         ? 'no change from'
         : `${w.change < 0 ? 'down' : 'up'} ${kg} kg (${Math.abs(shown(w.pct)).toFixed(1)}%) from`;
   return `<p><b>${shown(w.kg).toFixed(1)} kg</b> on average over the last 7 days, ${change} the 7 days before.</p>
-    <p class="small ink2">${esc(paceAdvice(S.settings.goal, w, S.settings))}</p>
+    <p class="small ink2">${esc(paceAdvice(S.settings.goal, w, { ...S.settings, sessions: S.settings.target }))}</p>
     <details class="why"><summary>How is this worked out?</summary><p>This compares your ${w.n} weigh-ins in the last 7 days with your ${w.nBefore} in the 7 days before. It needs at least ${WEIGH_INS} in each. Day-to-day jumps are water and food, not fat, so averages tell you more than one reading.</p></details>`;
 }
 export function renderProgress() {

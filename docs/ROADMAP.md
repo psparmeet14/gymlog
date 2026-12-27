@@ -594,7 +594,7 @@ Further reading: *Bigger Leaner Stronger* and *Thinner Leaner Stronger* by Micha
 - **Rounding:** calories to the nearest 50, grams to the nearest 5.
 - **Floor:** never show a target under 1,500 calories for men or 1,200 for women. Show the floor and say a slower loss is safer. If the floor leaves less than half of the usual 20% cut, also say how much the person burns and that they will lose very little, or no fat if they burn no more than the floor.
 - **Under 18:** show no numbers; suggest talking to a doctor or coach.
-- **Line under the result:** "An estimate. Follow it for two weeks, then let your weekly average decide. Change by 100–200 calories if you are off pace."
+- **Line under the result:** "An estimate. Follow it for two weeks, then let your weekly average decide. Change by 100–200 calories if you are off pace." When eating 200 calories less would go under the floor, the last sentence is "If you are off pace, eat 100–200 calories more or walk more, but don't eat less.", and the Body card suggests only walking more.
 
 ### Where the numbers come from
 

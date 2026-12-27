@@ -25,11 +25,13 @@ export function activity(sessions, daily) {
 }
 const CHANGE = { lose: 0.8, maintain: 1, gain: 1.1 };
 const FLOOR = { male: 1500, female: 1200 };
+const STEP = 200; // the most that "eat 100–200 calories less" takes off
 /**
  * @typedef {{ sex: Sex|null, age: number|null, height: number|null, weight: number|null, sessions: number|null, daily: Daily, goal: Goal|null }} Person  null: not filled in.
- * @typedef {{ kind: 'ok', rest: number, times: number, burn: number, calories: number, protein: number, fat: number, carbs: number, perKg: number, proteinWeight: number, floored: boolean, loss: 'little'|'none'|null }} Numbers
+ * @typedef {{ kind: 'ok', rest: number, times: number, burn: number, calories: number, protein: number, fat: number, carbs: number, perKg: number, proteinWeight: number, floored: boolean, loss: 'little'|'none'|null, noLess: boolean }} Numbers
  *   A day's targets. `rest`: burned at rest. `proteinWeight`: the weight protein is counted on. `floored`: raised to the lowest target shown.
  *   `loss`: what is left of losing fat when that takes away more than half of the cut.
+ *   `noLess`: eating 100–200 calories less could go under the lowest target.
  * @typedef {Numbers | { kind: 'young' } | { kind: 'underweight' } | { kind: 'wrong', field: keyof typeof LIMITS } | { kind: 'missing', fields: (keyof Person)[] }} Result
  */
 /** Calories and grams a day for a goal. No numbers under 18, or for losing fat when underweight. @param {Person} p @returns {Result} */
@@ -54,7 +56,21 @@ export function yourNumbers(p) {
     protein = roundTo(perKg * proteinWeight, 5),
     fat = roundTo((calories * 0.25) / 9, 5),
     carbs = roundTo(Math.max(0, calories - protein * 4 - fat * 9) / 4, 5);
-  return { kind: 'ok', rest, times, burn, calories, protein, fat, carbs, perKg, proteinWeight, floored, loss };
+  return {
+    kind: 'ok',
+    rest,
+    times,
+    burn,
+    calories,
+    protein,
+    fat,
+    carbs,
+    perKg,
+    proteinWeight,
+    floored,
+    loss,
+    noLess: calories - STEP < FLOOR[p.sex],
+  };
 }
 
 export const WEIGH_INS = 4; // how many a week needs before its average is used
@@ -90,7 +106,7 @@ export function weeklyWeight(body, today) {
 const NEXT = 'If next week is the same, ';
 const MORE = 'eat 100–200 calories more a day.',
   LESS = 'eat 100–200 calories less a day',
-  LESS_OR_WALK = `${LESS} or walk more.`;
+  WALK = 'walk more. Eating less would take you under the lowest target Gymlog shows.';
 export const YOUNG =
   'These targets are for adults. If you are under 18, talk to a doctor or coach about eating and weight.';
 export const UNDERWEIGHT =
@@ -99,30 +115,35 @@ export const UNDERWEIGHT =
 export const shown = x => (Math.sign(x) * Math.round(Math.abs(x) * 10 + 1e-6)) / 10;
 /**
  * One line on the week's change against the goal's pace: lose 0.5–1% a week, hold within 0.25% a week, or gain 0.5–1% a month.
- * Never tells someone under 18 or underweight to eat less.
- * @param {Goal|null} goal @param {WeeklyWeight} w @param {{ age: number|null, height: number|null }} who @returns {string}
+ * Never tells someone under 18 or underweight to eat less, nor anyone whose target is too close to the lowest one for that.
+ * @param {Goal|null} goal @param {WeeklyWeight} w @param {Omit<Person, 'weight'|'goal'>} who @returns {string}
  */
-export function paceAdvice(goal, w, { age, height }) {
+export function paceAdvice(goal, w, who) {
+  const { age, height } = who;
   if (goal === null) return 'Choose a goal to see whether this is on pace.';
   if (age !== null && age < ADULT) return YOUNG;
-  const low = isUnderweight(w.kg, height);
+  const low = isUnderweight(w.kg, height),
+    r = yourNumbers({ sex: who.sex, age, height, weight: w.kg, sessions: who.sessions, daily: who.daily, goal }),
+    noLess = r.kind === 'ok' && r.noLess,
+    slowDown = noLess ? WALK : `${LESS} or walk more.`;
   if (goal === 'lose') {
     if (low) return UNDERWEIGHT;
     const lost = shown(-w.pct);
     if (lost > 1) return `Faster than the 0.5–1% a week to aim for. ${NEXT}${MORE}`;
     if (lost >= 0.5) return 'On pace to lose fat: 0.5–1% a week.';
-    return `${lost > 0 ? 'Slower than the 0.5–1% a week to aim for' : 'Not going down yet. Aim for 0.5–1% a week'}. ${NEXT}${LESS_OR_WALK}`;
+    return `${lost > 0 ? 'Slower than the 0.5–1% a week to aim for' : 'Not going down yet. Aim for 0.5–1% a week'}. ${NEXT}${slowDown}`;
   }
   if (goal === 'maintain') {
     if (Math.abs(num(w.pct)) <= 0.25) return 'Holding steady: within 0.25% a week.';
     if (w.pct < 0) return `Going down by more than 0.25% a week. ${NEXT}${MORE}`;
-    return `Going up by more than 0.25% a week.${low ? '' : ` ${NEXT}${LESS_OR_WALK}`}`;
+    return `Going up by more than 0.25% a week.${low ? '' : ` ${NEXT}${slowDown}`}`;
   }
   if (w.monthPct === null)
     return `Too early to judge. Gaining 0.5–1% a month is slow, so this compares weeks 4 weeks apart, with at least ${WEIGH_INS} weigh-ins in each.`;
   const gained = shown(w.monthPct),
     since = `${gained > 0 ? `Up ${gained}%` : gained < 0 ? `Down ${-gained}%` : 'No change'} in 4 weeks`;
-  if (gained > 1) return `${since}: faster than the 0.5–1% a month to aim for.${low ? '' : ` E${LESS.slice(1)}.`}`;
+  if (gained > 1)
+    return `${since}: faster than the 0.5–1% a month to aim for.${low ? '' : ` ${noLess ? `W${WALK.slice(1)}` : `E${LESS.slice(1)}.`}`}`;
   if (gained >= 0.5) return `${since}: on pace to gain muscle, 0.5–1% a month.`;
   return `${since}: slower than the 0.5–1% a month to aim for. E${MORE.slice(1)}`;
 }
