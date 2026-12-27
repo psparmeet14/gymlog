@@ -11,7 +11,7 @@ test('values from a crafted backup are checked and escaped, and no script runs',
   const today = await page.evaluate(() => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; });
   await chooseFile(page, 'evil.json', {
     v: 1,
-    settings: { bar: XSS, target: 4, protein: XSS, key: ['Barbell bench press'] },
+    settings: { bar: XSS, target: 4, protein: XSS, key: ['Barbell bench press'], goal: XSS, sex: XSS, age: XSS, height: XSS, daily: XSS },
     plan: [{ name: `Upper ${XSS}`, items: [{ ex: 'Barbell bench press', sets: XSS, min: 6, max: 10 }, { ex: `Bench ${XSS}`, sets: 3, min: 6, max: 10 }] }],
     sessions: [
       { id: XSS, date: '2026-10-01', name: `Upper ${XSS}`, entries: [{ ex: `Bench ${XSS}`, sets: [[40, 6]], raw: XSS }] },
@@ -21,7 +21,7 @@ test('values from a crafted backup are checked and escaped, and no script runs',
     draft: { made: today, date: `${today}${XSS}`, name: 'x', items: [] },
   });
   await expect.poll(async () => JSON.parse(await readRaw(page)).sessions.length).toBe(1);
-  for (const name of ['today', 'progress', 'history', 'plan']) {
+  for (const name of ['today', 'progress', 'history', 'plan', 'learn']) {
     await tab(page, name);
     if (name === 'history') await page.locator('.sess').first().click();
     await expect(page.locator('#view h1')).toBeVisible();

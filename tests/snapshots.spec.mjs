@@ -42,14 +42,14 @@ test('data saved by version 1 is upgraded on opening, with a copy of the old dat
   // The same log as version 1 saved it: no helper muscles, Romanian deadlift or newer settings.
   for (const e of Object.values(st.exercises)) delete e.also;
   delete st.exercises['Romanian deadlift'];
-  for (const k of ['addWeight', 'sound', 'awake']) delete st.settings[k];
+  for (const k of ['addWeight', 'sound', 'awake', 'goal', 'sex', 'age', 'height', 'daily']) delete st.settings[k];
   const old = JSON.stringify({ ...st, v: 1 });
   await startWith(page, old);
-  await expect.poll(async () => JSON.parse(await readRaw(page)).v).toBe(4);
+  await expect.poll(async () => JSON.parse(await readRaw(page)).v).toBe(5);
   const now = JSON.parse(await readRaw(page));
   expect(now.exercises['Barbell bench press'].also).toEqual(['Triceps']);
   expect(now.exercises['Romanian deadlift']).toBeTruthy();
-  expect(now.settings).toEqual({ ...st.settings, addWeight: 'all', sound: true, awake: true });
+  expect(now.settings).toEqual({ ...st.settings, addWeight: 'all', sound: true, awake: true, goal: null, sex: null, age: null, height: null, daily: 'sit' });
   expect({ ...now, v: 1, exercises: st.exercises, settings: st.settings }).toEqual({ ...st, v: 1 }); // nothing else changed
   const snap = (await listSnapshots(page)).find(s => s.reason === 'Before update');
   expect((await getSnapshot(page, snap.id)).data).toBe(old);

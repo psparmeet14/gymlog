@@ -23,6 +23,7 @@ import {
   bodyStats as bodyStatsOf,
   insights as insightsOf,
 } from '../core/analysis.js';
+import { weeklyWeight as weeklyWeightOf } from '../core/goals.js';
 import { S, index as idx, save } from '../store.js';
 import { today } from '../clock.js';
 import { esc } from './common.js';
@@ -75,6 +76,7 @@ export const weekCounts = n => weekCountsOf(idx().dates, today(), n);
 export const attendance = () => attendanceOf(idx().dates, today());
 export const volume = () => volumeOf(S, today());
 export const bodyStats = () => bodyStatsOf(S.body, today());
+export const weeklyWeight = () => weeklyWeightOf(S.body, today());
 export const insights = () => insightsOf(S, idx(), today());
 
 /** Exercises grouped by muscle, as <option>s. @param {string} [sel] */

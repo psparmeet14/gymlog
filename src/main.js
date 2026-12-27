@@ -6,6 +6,7 @@ import { S } from './store.js';
 import { render } from './ui/common.js';
 import { importData } from './ui/backup.js';
 import { start } from './ui/app.js';
+import { openCalculator } from './ui/learn.js';
 import { watchForUpdates } from './ui/update.js';
 
 start();
@@ -14,3 +15,4 @@ start();
 watchForUpdates();
 store.start();
 render();
+if (location.hash === '#numbers' && !store.recovery) openCalculator(); // the link on learn.html

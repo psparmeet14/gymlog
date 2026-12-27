@@ -11,22 +11,26 @@ const resolveFrom = (from, ref) =>
     .split('\\')
     .join('/');
 
-/** Every file reachable from index.html: its scripts, styles, icons and manifest, the manifest's icons, and each module's static and dynamic imports. */
+/** Every file reachable from index.html and the pages it fetches: their scripts, styles, icons and manifest, the manifest's icons, and each module's static and dynamic imports. */
 function loadedFiles() {
   const found = new Set(['index.html']),
     queue = [];
-  const html = read('index.html');
-  for (const [, ref] of html.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)="([^"]+)"/g)) {
-    if (/^[a-z]+:|^\/\//i.test(ref)) continue; // other sites (none today)
-    const f = resolveFrom('index.html', ref);
-    found.add(f);
-    if (f.endsWith('.js')) queue.push(f);
-    if (f.endsWith('.webmanifest'))
-      for (const icon of JSON.parse(read(f)).icons || []) found.add(resolveFrom(f, icon.src));
-  }
+  const addPage = page => {
+    found.add(page);
+    for (const [, ref] of read(page).matchAll(/<(?:script|link|img)\b[^>]*?\b(?:src|href)="([^"]+)"/g)) {
+      if (/^[a-z]+:|^\/\//i.test(ref)) continue; // other sites (none today)
+      const f = resolveFrom(page, ref);
+      found.add(f);
+      if (f.endsWith('.js')) queue.push(f);
+      if (f.endsWith('.webmanifest'))
+        for (const icon of JSON.parse(read(f)).icons || []) found.add(resolveFrom(f, icon.src));
+    }
+  };
+  addPage('index.html');
   while (queue.length) {
     const file = queue.shift();
     const code = read(file).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''); // JSDoc `import('…')` types aren't loads
+    for (const [, page] of code.matchAll(/\bfetch\('([^']+\.html)'\)/g)) addPage(page); // relative to the app's page, not the module
     // import … from '…', import '…', export … from '…' and import('…')
     for (const [, a, b] of code.matchAll(
       /\b(?:import|export)\s+(?:[^'";]*?\bfrom\s*)?'([^']+)'|\bimport\s*\(\s*'([^']+)'/g,
@@ -57,7 +61,14 @@ test('every file in the cache list exists, with no repeats', () => {
 
 test('the module graph is found (guards the check above against a broken parser)', () => {
   const files = loadedFiles();
-  for (const f of ['src/main.js', 'src/ui/app.js', 'src/core/progression.js', 'manifest.webmanifest', 'icon-512.png'])
+  for (const f of [
+    'src/main.js',
+    'src/ui/app.js',
+    'src/core/progression.js',
+    'manifest.webmanifest',
+    'icon-512.png',
+    'learn.html',
+  ])
     assert.ok(files.has(f), f);
 });
 

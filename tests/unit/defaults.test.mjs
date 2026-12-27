@@ -15,6 +15,11 @@ test('fresh: a valid, empty log with the default plan', () => {
     addWeight: 'all',
     sound: true,
     awake: true,
+    goal: null,
+    sex: null,
+    age: null,
+    height: null,
+    daily: 'sit',
   });
   const r = normalize(structuredClone(st), fresh());
   assert.deepEqual([r.ok, r.dropped], [true, {}]);

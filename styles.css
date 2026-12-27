@@ -782,6 +782,101 @@ a.primary {
   margin-top: 8px;
 }
 
+/* Learn: the tab and learn.html on its own */
+.page {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.learn summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: -6px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.learn summary::-webkit-details-marker {
+  display: none;
+}
+.learn > summary::after {
+  content: '›';
+  margin-left: auto;
+  font-size: 20px;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.learn[open] > summary::after {
+  transform: rotate(90deg);
+}
+.learn ol,
+.learn ul {
+  margin: 8px 0 0;
+  padding-left: 22px;
+}
+.learn li + li {
+  margin-top: 8px;
+}
+.learn li::marker {
+  color: var(--muted);
+}
+.sources {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.sources th,
+.sources td {
+  width: 50%;
+  padding: 8px 8px 8px 0;
+  border-top: 1px solid var(--hair);
+  text-align: left;
+  vertical-align: top;
+}
+.sources th {
+  border-top: 0;
+  color: var(--ink2);
+}
+.sources a {
+  color: var(--accent);
+}
+footer {
+  padding: 8px 2px 0;
+}
+footer p + p {
+  margin-top: 8px;
+}
+a.btn {
+  display: grid;
+  place-items: center;
+  margin-top: 10px;
+  text-decoration: none;
+}
+#numbers .row + .row,
+#result {
+  margin-top: 10px;
+}
+#numbers input,
+#numbers select {
+  font-size: 16px; /* below that an iPhone zooms in */
+}
+#result .btn {
+  margin-top: 10px;
+}
+#pace:not(:empty),
+.waist {
+  margin: 8px 0;
+}
+#pace .small {
+  margin-top: 2px;
+}
+#result:not(:empty) {
+  margin-bottom: 10px;
+}
+.stats.four {
+  grid-template-columns: repeat(4, 1fr);
+}
+
 /* Backup, earlier versions, recovery */
 .status {
   display: flex;

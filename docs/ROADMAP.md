@@ -564,7 +564,7 @@ What matters most for a stronger, leaner, healthier body. Everything else is det
 - "Lifting makes women bulky." Muscle comes slowly and takes years of trying.
 - "Toning." Looking toned means more muscle and less fat. No special workout does it.
 - "Sweat means fat loss." It is water.
-- "Eating late makes you fat." Only the day's total counts.
+- "Eating late makes you fat." Mostly, the day's total counts.
 - "Muscle turns into fat." They are different tissues. Neither becomes the other.
 - "You have to be sore." Soreness says the workout was new, not that it worked. Your log shows whether it worked.
 - "Confuse your muscles." Keep the same lifts and beat your numbers.
@@ -592,13 +592,13 @@ Further reading: *Bigger Leaner Stronger* and *Thinner Leaner Stronger* by Micha
 - **Protein:** 2.2 g per kg when losing fat, 1.8 g per kg otherwise. If BMI is over 30, use the weight that would give BMI 25.
 - **Fat:** 25% of calories. **Carbs:** the rest.
 - **Rounding:** calories to the nearest 50, grams to the nearest 5.
-- **Floor:** never show a target under 1,500 calories for men or 1,200 for women. Show the floor and say a slower loss is safer.
+- **Floor:** never show a target under 1,500 calories for men or 1,200 for women. Show the floor and say a slower loss is safer. If the floor leaves less than half of the usual 20% cut, also say how much the person burns and that they will lose very little, or no fat if they burn no more than the floor.
 - **Under 18:** show no numbers; suggest talking to a doctor or coach.
 - **Line under the result:** "An estimate. Follow it for two weeks, then let your weekly average decide. Change by 100–200 calories if you are off pace."
 
 ### Where the numbers come from
 
-Citations are from memory unless linked in Appendix C. Check them before the page is published.
+Checked by search on 26 Dec 2026 (see Appendix C). `learn.html` shows this table, with links.
 
 | Claim | Source |
 |---|---|
@@ -613,7 +613,7 @@ Citations are from memory unless linked in Appendix C. Check them before the pag
 | Short sleep costs muscle when dieting | Nedeltcheva et al., 2010, Annals of Internal Medicine |
 | 150 minutes of activity; 400 g fruit and vegetables; 25 g fibre | World Health Organization guidelines (2020 activity; 2023 carbohydrate intake) |
 | 7,000–10,000 steps | Paluch et al., 2022, and Ding et al., 2025, Lancet Public Health |
-| Waist under half your height | NICE obesity guidance, 2022 |
+| Waist under half your height | NICE overweight and obesity guideline (NG246), 2025 |
 | Creatine 3–5 g a day | Kreider et al., 2017, ISSN position stand |
 | Cut above 15% / 25% body fat, gain at 10% / 20%; deficit 20–25% | Legion, "cut or bulk" (Appendix C) |
 | Muscle gain per month | McDonald and Aragon models; rules of thumb, not trials |
@@ -766,5 +766,5 @@ The Progress screen's four-week average answers this. Set "Sessions / week" to w
 - Legion's pages could not be opened from this session, so the BLS details rest on search summaries. The 10% surplus for gaining muscle was not confirmed as Matthews' figure; it is used here as general guidance.
 - Firebase's free-plan limits were confirmed only by third-party pages.
 - Whether an installed iPhone app keeps storage separate from the Safari tab was not tested.
-- Journal citations in Appendix A are from memory.
+- Journal citations in Appendix A: every source was found by search on 26 Dec 2026, but the papers themselves could not be opened. Search did not show the 3–5 g creatine dose in the ISSN paper's abstract, or a source for "up to 20 sets" and the muscle gained per month.
 - Nothing was tested on a real phone.

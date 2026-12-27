@@ -4,10 +4,23 @@ import { addDays, toDate, MON } from '../core/dates.js';
 import { num, clamp } from '../core/numbers.js';
 import { fmtVal, valLabel } from '../core/strength.js';
 import { trend, setCount } from '../core/analysis.js';
+import { GOAL_LABEL, WEIGH_INS, paceAdvice, shown, waistToHeight } from '../core/goals.js';
 import { S, save } from '../store.js';
 import { today } from '../clock.js';
-import { $, esc, fmtDate, ui, view, innerW, render } from './common.js';
-import { idx, exInfo, series, fmtLoad, weekCounts, attendance, volume, bodyStats, insights, exOptions } from './log.js';
+import { $, esc, fmtDate, options, ui, view, innerW, render } from './common.js';
+import {
+  idx,
+  exInfo,
+  series,
+  fmtLoad,
+  weekCounts,
+  attendance,
+  volume,
+  bodyStats,
+  weeklyWeight,
+  insights,
+  exOptions,
+} from './log.js';
 import { adviceHtml } from './advice.js';
 import { lineChart, weeksChart } from './charts.js';
 /** @import { BodyEntry } from '../core/data.js' */
@@ -49,6 +62,19 @@ function detailHtml(name, from) {
   return `<div class="between" style="margin-top:12px"><b>${esc(name)}</b><span class="small muted">${valLabel(info)}</span></div>
     <p class="tip" id="tip">${pts.length ? 'Drag across the chart to read a session.' : ''}</p>
     ${lineChart(pts, { w: innerW(), h: 150, detail: true, from: from || (all[0] ? all[0].date : today()), to: today(), fmt: v => (info.type === 'plates' ? v.toFixed(1) : Math.round(v)), label: name })}`;
+}
+/** The week's average weight, its change and whether that suits the goal. Empty without enough weigh-ins. */
+function paceHtml() {
+  const w = weeklyWeight();
+  if (!w) return '';
+  const kg = Math.abs(shown(w.change)).toFixed(1),
+    change =
+      kg === '0.0'
+        ? 'no change from'
+        : `${w.change < 0 ? 'down' : 'up'} ${kg} kg (${Math.abs(shown(w.pct)).toFixed(1)}%) from`;
+  return `<p><b>${shown(w.kg).toFixed(1)} kg</b> on average over the last 7 days, ${change} the 7 days before.</p>
+    <p class="small ink2">${esc(paceAdvice(S.settings.goal, w, S.settings))}</p>
+    <details class="why"><summary>How is this worked out?</summary><p>This compares your ${w.n} weigh-ins in the last 7 days with your ${w.nBefore} in the 7 days before. It needs at least ${WEIGH_INS} in each. Day-to-day jumps are water and food, not fat, so averages tell you more than one reading.</p></details>`;
 }
 export function renderProgress() {
   const t = today(),
@@ -99,6 +125,9 @@ export function renderProgress() {
           )
         : ''
     }
+    <div id="pace">${paceHtml()}</div>
+    ${b.waist != null && S.settings.height != null ? `<p class="small ink2 waist">Your waist is ${waistToHeight(b.waist, S.settings.height)} of your height. Under 0.5 is the health target.</p>` : ''}
+    <label class="f">Goal<select data-chg="goal">${options(GOAL_LABEL, S.settings.goal, 'Choose…')}</select></label>
     <div class="row" style="margin-top:8px"><label class="f">Weight (kg)<input id="bw" inputmode="decimal" type="text" value="${te.weight != null ? esc(te.weight) : ''}"></label><label class="f">Waist (cm)<input id="bwaist" inputmode="decimal" type="text" value="${te.waist != null ? esc(te.waist) : ''}"></label></div>
     <label class="toggle"><input type="checkbox" id="bprot"${te.protein ? ' checked' : ''}> Hit ${esc(S.settings.protein)} g protein today</label>
     <button class="btn" data-act="savebody" style="width:100%">Save today</button></section>`;
@@ -127,6 +156,11 @@ export const actions = {
   },
 };
 export const changes = {
+  goal(el) {
+    S.settings.goal = el.value || null;
+    save();
+    $('#pace').innerHTML = paceHtml(); // only this part, so a weight being typed below stays
+  },
   detail(el) {
     ui.detail = el.value || null;
     render();

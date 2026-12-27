@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>The basics: stronger, leaner, healthier | Gymlog</title>
+    <meta
+      name="description"
+      content="What matters most for a stronger, leaner, healthier body. Everything else is detail."
+    />
+    <meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d0d0d" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="icon-180.png" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <!-- The Learn page: read on its own, and shown by the app's Learn tab. The words are Appendix A of docs/ROADMAP.md (tests/unit/learn.test.mjs checks). -->
+  <body class="page">
+    <main>
+      <h1>The basics</h1>
+      <p class="sub">What matters most for a stronger, leaner, healthier body. Everything else is detail.</p>
+      <section class="card learn">
+        <h2>The short version</h2>
+        <ol>
+          <li>Lift weights 3–4 times a week. Each time, try to beat last time by one rep or a little weight.</li>
+          <li>Eat protein at every meal. Aim for 1.6–2.2 g per kg of body weight a day (0.7–1 g per lb).</li>
+          <li>Calories decide your weight. Eat a bit less than you burn to lose fat, a bit more to build muscle.</li>
+          <li>Walk every day. 7,000–10,000 steps is a good target.</li>
+          <li>Sleep 7–9 hours.</li>
+          <li>Keep going. A decent plan followed for a year beats a perfect plan followed for a month.</li>
+        </ol>
+      </section>
+      <!-- In the app, the calculator takes the place of this link (src/ui/learn.js). -->
+      <section class="card" id="numbers">
+        <h2>Your numbers</h2>
+        <p>Work out your calories, protein, fat and carbs a day.</p>
+        <a class="btn go" href="./#numbers">Open the calculator in Gymlog</a>
+      </section>
+      <details class="card learn">
+        <summary><h2>Build muscle</h2></summary>
+        <ul>
+          <li>
+            Muscles grow when you ask them to do slightly more than before. Add a rep, then add weight. This is called
+            progressive overload.
+          </li>
+          <li>
+            Build your week around big lifts that work many muscles at once: squat, deadlift, bench press, overhead
+            press, rows and pull-ups. Add a few smaller lifts for shoulders, arms, hamstrings and calves.
+          </li>
+          <li>Make your sets hard. Stop when you could do only one to three more good reps.</li>
+          <li>
+            About 10 hard sets per muscle per week is a solid target. Up to 20 can help if you recover well. Warm-up
+            sets don't count.
+          </li>
+          <li>
+            Heavy sets of 4–8 reps build the most strength. Anything from about 5 to 30 reps builds muscle if the set is
+            hard.
+          </li>
+          <li>
+            Rest 2–3 minutes between hard sets of big lifts and 1–2 minutes for small ones. Short rests cost you reps.
+          </li>
+          <li>Train each muscle about twice a week.</li>
+          <li>
+            Use a full range of motion and control the weight on the way down. If your form breaks, the set is over.
+          </li>
+          <li>Keep the same exercises for months. You can't beat your numbers if the exercises keep changing.</li>
+        </ul>
+      </details>
+      <details class="card learn">
+        <summary><h2>Lose fat</h2></summary>
+        <ul>
+          <li>
+            You lose fat when you eat fewer calories than you burn. No food, meal time or workout gets around this.
+          </li>
+          <li>
+            Aim to lose 0.5–1% of your body weight a week. For most people that means eating 20–25% less than they burn.
+          </li>
+          <li>Keep protein high and keep lifting heavy. That tells your body to keep muscle and burn fat.</li>
+          <li>
+            You can't choose where fat comes off. Ab exercises build abs; they don't burn belly fat. Stubborn areas go
+            last.
+          </li>
+          <li>
+            Weigh yourself each morning and compare weekly averages. Day-to-day jumps are water and food, not fat.
+          </li>
+          <li>Measure your waist once a week. A shrinking waist with steady lifts means it is working.</li>
+          <li>If the weekly average hasn't moved for two weeks, eat 100–200 calories less a day or walk more.</li>
+        </ul>
+      </details>
+      <details class="card learn">
+        <summary><h2>Eat well</h2></summary>
+        <ul>
+          <li>
+            Calories decide your weight. Protein decides how much of it is muscle. Food quality decides your health and
+            how full you feel.
+          </li>
+          <li>Good protein: meat, fish, eggs, yoghurt, cottage cheese, milk, lentils, beans, tofu, protein powder.</li>
+          <li>
+            Eat mostly whole foods: vegetables, fruit, potatoes, rice, oats, beans, nuts. A rough guide is 80% whole
+            foods and 20% whatever you enjoy.
+          </li>
+          <li>
+            Carbs don't make you fat, and they fuel training. You need fat too: keep it at 20% of your calories or more.
+          </li>
+          <li>
+            Eat fruit or vegetables with most meals. Aim for 400 g a day (five portions) and at least 25 g of fibre.
+          </li>
+          <li>Watch liquid calories. Sugary drinks, juice and alcohol add up fast and don't fill you.</li>
+          <li>When and how often you eat matters little. The day's totals matter most.</li>
+        </ul>
+      </details>
+      <details class="card learn">
+        <summary><h2>Lose fat or build muscle first?</h2></summary>
+        <ul>
+          <li>
+            If you carry a lot of fat (roughly above 15% body fat for men, 25% for women), lose fat first. If you can't
+            see any outline of your abs, treat that as "lose fat first".
+          </li>
+          <li>
+            If you are already lean (around 10% for men, 20% for women) and want more size, eat about 10% more than you
+            burn and gain slowly: 0.5–1% of your body weight a month.
+          </li>
+          <li>In between, pick the one you want more.</li>
+          <li>
+            New to lifting, or back after a long break? You can lose fat and gain muscle at the same time. Eat slightly
+            less than you burn and keep protein high.
+          </li>
+          <li>A simple health check for anyone: keep your waist under half your height.</li>
+        </ul>
+      </details>
+      <details class="card learn">
+        <summary><h2>Cardio and daily movement</h2></summary>
+        <ul>
+          <li>
+            For health, get at least 150 minutes a week of moderate activity such as brisk walking or cycling, or 75
+            minutes of hard activity.
+          </li>
+          <li>Walking is the easiest fat-loss tool. It takes little effort and doesn't wear you out for lifting.</li>
+          <li>One to three cardio sessions a week is plenty alongside lifting. Don't let cardio replace lifting.</li>
+        </ul>
+      </details>
+      <details class="card learn">
+        <summary><h2>Sleep and recovery</h2></summary>
+        <ul>
+          <li>Sleep 7–9 hours. Short sleep makes you hungrier and weaker, and when you diet you lose more muscle.</li>
+          <li>You grow between sessions, not during them. Three to five sessions a week is enough.</li>
+          <li>After 8–10 hard weeks, take an easier week.</li>
+          <li>Sharp pain or joint pain is not "good pain". Stop and swap the exercise.</li>
+        </ul>
+      </details>
+      <details class="card learn">
+        <summary><h2>Supplements</h2></summary>
+        <ul>
+          <li>None are required. Training, food and sleep do nearly all the work.</li>
+          <li>
+            Worth considering: creatine monohydrate, 3–5 g every day. Protein powder, if you can't get enough protein
+            from food. Caffeine before training, if you like it. Vitamin D, if you get little sun.
+          </li>
+          <li>Skip fat burners, BCAAs, testosterone boosters and detoxes.</li>
+        </ul>
+      </details>
+      <details class="card learn">
+        <summary><h2>Myths</h2></summary>
+        <ul>
+          <li>"Lifting makes women bulky." Muscle comes slowly and takes years of trying.</li>
+          <li>"Toning." Looking toned means more muscle and less fat. No special workout does it.</li>
+          <li>"Sweat means fat loss." It is water.</li>
+          <li>"Eating late makes you fat." Mostly, the day's total counts.</li>
+          <li>"Muscle turns into fat." They are different tissues. Neither becomes the other.</li>
+          <li>
+            "You have to be sore." Soreness says the workout was new, not that it worked. Your log shows whether it
+            worked.
+          </li>
+          <li>"Confuse your muscles." Keep the same lifts and beat your numbers.</li>
+        </ul>
+      </details>
+      <details class="card learn">
+        <summary><h2>What to expect</h2></summary>
+        <ul>
+          <li>First month: stronger every week, little change in the mirror.</li>
+          <li>Three months: clothes fit differently.</li>
+          <li>A year at three sessions a week: a visibly different body.</li>
+          <li>
+            A man new to lifting can gain roughly 0.5–1 kg of muscle a month in the first year, and women about half
+            that. It slows every year after.
+          </li>
+          <li>You will miss sessions. Never miss twice.</li>
+        </ul>
+      </details>
+      <details class="card learn">
+        <summary><h2>Where the numbers come from</h2></summary>
+        <table class="sources">
+          <thead>
+            <tr>
+              <th>Claim</th>
+              <th>Source</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Protein 1.6–2.2 g per kg</td>
+              <td>
+                <a href="https://pubmed.ncbi.nlm.nih.gov/28698222/" target="_blank" rel="noopener"
+                  >Morton et al., 2018, British Journal of Sports Medicine</a
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>10 or more sets per muscle per week</td>
+              <td>
+                <a href="https://doi.org/10.1080/02640414.2016.1210197" target="_blank" rel="noopener"
+                  >Schoenfeld, Ogborn &amp; Krieger, 2017, Journal of Sports Sciences</a
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>5–30 reps build muscle; heavy builds more strength</td>
+              <td>
+                <a href="https://www.mdpi.com/2075-4663/9/2/32" target="_blank" rel="noopener"
+                  >Schoenfeld et al., 2021, Sports</a
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>Stop 1–3 reps short of failure</td>
+              <td>
+                <a href="https://pubmed.ncbi.nlm.nih.gov/36334240/" target="_blank" rel="noopener"
+                  >Refalo et al., 2023, Sports Medicine</a
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>Rest 2–3 minutes</td>
+              <td>
+                <a href="https://pubmed.ncbi.nlm.nih.gov/26605807/" target="_blank" rel="noopener"
+                  >Schoenfeld et al., 2016, Journal of Strength and Conditioning Research</a
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>Each muscle about twice a week</td>
+              <td>
+                <a href="https://pubmed.ncbi.nlm.nih.gov/27102172/" target="_blank" rel="noopener"
+                  >Schoenfeld, Ogborn &amp; Krieger, 2016, Sports Medicine</a
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>Lose 0.5–1% a week</td>
+              <td>
+                <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4033492/" target="_blank" rel="noopener"
+                  >Helms, Aragon &amp; Fitschen, 2014, Journal of the International Society of Sports Nutrition</a
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>No spot reduction</td>
+              <td>
+                <a href="https://doi.org/10.1519/JSC.0b013e3181fb4a46" target="_blank" rel="noopener"
+                  >Vispute et al., 2011, Journal of Strength and Conditioning Research</a
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>Short sleep costs muscle when dieting</td>
+              <td>
+                <a href="https://pubmed.ncbi.nlm.nih.gov/20921542/" target="_blank" rel="noopener"
+                  >Nedeltcheva et al., 2010, Annals of Internal Medicine</a
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>150 minutes of activity; 400 g fruit and vegetables; 25 g fibre</td>
+              <td>
+                World Health Organization guidelines (<a
+                  href="https://www.who.int/publications/i/item/9789240015128"
+                  target="_blank"
+                  rel="noopener"
+                  >2020 activity</a
+                >;
+                <a href="https://www.who.int/publications/i/item/9789240073593" target="_blank" rel="noopener"
+                  >2023 carbohydrate intake</a
+                >)
+              </td>
+            </tr>
+            <tr>
+              <td>7,000–10,000 steps</td>
+              <td>
+                <a href="https://pubmed.ncbi.nlm.nih.gov/35247352/" target="_blank" rel="noopener"
+                  >Paluch et al., 2022</a
+                >, and
+                <a href="https://pubmed.ncbi.nlm.nih.gov/40713949/" target="_blank" rel="noopener">Ding et al., 2025</a
+                >, Lancet Public Health
+              </td>
+            </tr>
+            <tr>
+              <td>Waist under half your height</td>
+              <td>
+                <a href="https://www.nice.org.uk/guidance/ng246" target="_blank" rel="noopener"
+                  >NICE overweight and obesity guideline (NG246), 2025</a
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>Creatine 3–5 g a day</td>
+              <td>
+                <a href="https://pubmed.ncbi.nlm.nih.gov/28615996/" target="_blank" rel="noopener"
+                  >Kreider et al., 2017, ISSN position stand</a
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>Cut above 15% / 25% body fat, gain at 10% / 20%; deficit 20–25%</td>
+              <td>
+                <a href="https://legionathletics.com/cut-or-bulk" target="_blank" rel="noopener"
+                  >Legion, "cut or bulk"</a
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>Muscle gain per month</td>
+              <td>McDonald and Aragon models; rules of thumb, not trials</td>
+            </tr>
+          </tbody>
+        </table>
+      </details>
+      <footer class="small ink2">
+        <p>
+          General information for healthy adults, not medical advice. Talk to a doctor first if you have a health
+          condition, are pregnant, or are under 18.
+        </p>
+        <p>
+          Further reading: <cite>Bigger Leaner Stronger</cite> and <cite>Thinner Leaner Stronger</cite> by Michael
+          Matthews; the World Health Organization's guidelines on physical activity.
+        </p>
+      </footer>
+    </main>
+  </body>
+</html>
