@@ -564,7 +564,7 @@ What matters most for a stronger, leaner, healthier body. Everything else is det
 - "Lifting makes women bulky." Muscle comes slowly and takes years of trying.
 - "Toning." Looking toned means more muscle and less fat. No special workout does it.
 - "Sweat means fat loss." It is water.
-- "Eating late makes you fat." Only the day's total counts.
+- "Eating late makes you fat." Mostly, the day's total counts.
 - "Muscle turns into fat." They are different tissues. Neither becomes the other.
 - "You have to be sore." Soreness says the workout was new, not that it worked. Your log shows whether it worked.
 - "Confuse your muscles." Keep the same lifts and beat your numbers.
@@ -592,7 +592,7 @@ Further reading: *Bigger Leaner Stronger* and *Thinner Leaner Stronger* by Micha
 - **Protein:** 2.2 g per kg when losing fat, 1.8 g per kg otherwise. If BMI is over 30, use the weight that would give BMI 25.
 - **Fat:** 25% of calories. **Carbs:** the rest.
 - **Rounding:** calories to the nearest 50, grams to the nearest 5.
-- **Floor:** never show a target under 1,500 calories for men or 1,200 for women. Show the floor and say a slower loss is safer.
+- **Floor:** never show a target under 1,500 calories for men or 1,200 for women. Show the floor and say a slower loss is safer. If the floor leaves less than half of the usual 20% cut, also say how much the person burns and that they will lose very little, or no fat if they burn no more than the floor.
 - **Under 18:** show no numbers; suggest talking to a doctor or coach.
 - **Line under the result:** "An estimate. Follow it for two weeks, then let your weekly average decide. Change by 100–200 calories if you are off pace."
 

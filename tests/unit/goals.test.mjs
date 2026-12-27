@@ -60,6 +60,21 @@ test('the calorie floor: 1,200 for women and 1,500 for men, never less', () => {
       }
 });
 
+test('when the floor takes away most of the cut, or all of it, that is said', () => {
+  const loss = more => {
+    const p = { sex: 'female', age: 60, height: 155, weight: 50, sessions: 0, daily: 'sit', goal: 'lose', ...more };
+    return G.yourNumbers(p).loss;
+  };
+  assert.equal(loss({}), 'little'); // burns 1209, so 1200 is 1% less
+  assert.equal(loss({ sex: 'male', age: 70, height: 165, weight: 58 }), 'little'); // burns 1519.5, so 1500 is 1% less
+  assert.equal(loss({ weight: 60, age: 61 }), 'little'); // (600 + 968.75 − 305 − 161) × 1.2 = 1323.3; 1200 is 9.3% less
+  assert.equal(loss({ weight: 60, age: 58 }), null); // (600 + 968.75 − 290 − 161) × 1.2 = 1341.3; 1200 is 10.5% less, over half the usual 20%
+  assert.equal(loss({ age: 80, height: 145, weight: 45 }), 'none'); // (450 + 906.25 − 400 − 161) × 1.2 = 954.3, under the floor
+  assert.equal(loss({ age: 80, height: 145, weight: 45, goal: 'maintain' }), null); // only about losing fat
+  assert.equal(loss({ weight: 90 }), null); // no floor
+  assert.equal(G.yourNumbers({ ...man, goal: 'lose' }).loss, null);
+});
+
 test('under 18: no numbers, whatever else is filled in', () => {
   assert.deepEqual(G.yourNumbers({ ...man, age: 17 }), { kind: 'young' });
   assert.deepEqual(G.yourNumbers({ ...man, age: 17, height: null, weight: null, goal: null }), { kind: 'young' });

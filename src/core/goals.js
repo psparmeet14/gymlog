@@ -27,8 +27,9 @@ const CHANGE = { lose: 0.8, maintain: 1, gain: 1.1 };
 const FLOOR = { male: 1500, female: 1200 };
 /**
  * @typedef {{ sex: Sex|null, age: number|null, height: number|null, weight: number|null, sessions: number|null, daily: Daily, goal: Goal|null }} Person  null: not filled in.
- * @typedef {{ kind: 'ok', rest: number, times: number, burn: number, calories: number, protein: number, fat: number, carbs: number, perKg: number, proteinWeight: number, floored: boolean }} Numbers
+ * @typedef {{ kind: 'ok', rest: number, times: number, burn: number, calories: number, protein: number, fat: number, carbs: number, perKg: number, proteinWeight: number, floored: boolean, loss: 'little'|'none'|null }} Numbers
  *   A day's targets. `rest`: burned at rest. `proteinWeight`: the weight protein is counted on. `floored`: raised to the lowest target shown.
+ *   `loss`: what is left of losing fat when that takes away more than half of the cut.
  * @typedef {Numbers | { kind: 'young' } | { kind: 'underweight' } | { kind: 'wrong', field: keyof typeof LIMITS } | { kind: 'missing', fields: (keyof Person)[] }} Result
  */
 /** Calories and grams a day for a goal. No numbers under 18, or for losing fat when underweight. @param {Person} p @returns {Result} */
@@ -45,13 +46,15 @@ export function yourNumbers(p) {
     burn = rest * times,
     target = burn * CHANGE[p.goal],
     floored = target < FLOOR[p.sex],
-    calories = floored ? FLOOR[p.sex] : roundTo(target, 50);
+    calories = floored ? FLOOR[p.sex] : roundTo(target, 50),
+    cut = 1 - calories / burn,
+    loss = !floored || p.goal !== 'lose' || cut >= (1 - CHANGE.lose) / 2 ? null : cut > 0 ? 'little' : 'none';
   const perKg = p.goal === 'lose' ? 2.2 : 1.8,
     proteinWeight = bmi(p.weight, p.height) > 30 ? 25 * (p.height / 100) ** 2 : p.weight,
     protein = roundTo(perKg * proteinWeight, 5),
     fat = roundTo((calories * 0.25) / 9, 5),
     carbs = roundTo(Math.max(0, calories - protein * 4 - fat * 9) / 4, 5);
-  return { kind: 'ok', rest, times, burn, calories, protein, fat, carbs, perKg, proteinWeight, floored };
+  return { kind: 'ok', rest, times, burn, calories, protein, fat, carbs, perKg, proteinWeight, floored, loss };
 }
 
 export const WEIGH_INS = 4; // how many a week needs before its average is used

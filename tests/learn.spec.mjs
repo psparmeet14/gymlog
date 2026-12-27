@@ -162,7 +162,15 @@ test('calculator: under 18, underweight, the calorie floor and slips', async ({ 
   await openCalculator(page);
   await type(page, 'Sessions / week', '0');
   expect((await numbers(page))[0]).toBe('1,200');
-  await expect(result(page)).toContainText('This is the lowest target Gymlog shows for women. A slower loss is safer.');
+  const note = result(page).locator('.hint-box');
+  await expect(note).toHaveText(
+    'This is the lowest target Gymlog shows for women. A slower loss is safer. But you burn about 1,210 calories a day, so on this target you will lose very little.',
+  );
+  await type(page, 'Age', '100');
+  await expect(note).toContainText('But you burn about 970 calories a day, so you will not lose fat on this target.');
+  await type(page, 'Age', '60');
+  await type(page, 'Sessions / week', '1'); // burns 1386, so 1,200 is 13% less
+  await expect(note).toHaveText('This is the lowest target Gymlog shows for women. A slower loss is safer.');
 
   await type(page, 'Age', '17');
   await expect(result(page).locator('.stats')).toHaveCount(0);

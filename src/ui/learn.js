@@ -91,6 +91,10 @@ const WRONG = {
   sessions: 'Enter how many times you train a week, from 0 to 14.',
 };
 const LOWEST = { male: 'men', female: 'women' };
+/** Said when the lowest target leaves little or nothing to lose. @param {Numbers} r */
+const lossNote = r =>
+  r.loss &&
+  ` But you burn about ${about(r.burn)} calories a day, so ${r.loss === 'none' ? 'you will not lose fat on this target.' : 'on this target you will lose very little.'}`;
 const TO = { lose: 'to lose fat', maintain: 'to stay at your weight', gain: 'to gain muscle' };
 /** @param {number} n  a number of calories, to the nearest 10 */
 const about = n => (Math.round(n / 10) * 10).toLocaleString('en');
@@ -106,7 +110,7 @@ function resultHtml(p, r) {
   if (r.kind === 'missing') return `<p class="small ink2">Still needed: ${list(r.fields.map(f => NAME[f]))}.</p>`;
   return `<p class="small ink2">Each day, ${TO[p.goal]}:</p>
     <div class="stats four"><div><b>${r.calories.toLocaleString('en')}</b><span>calories</span></div><div><b>${r.protein} g</b><span>protein</span></div><div><b>${r.fat} g</b><span>fat</span></div><div><b>${r.carbs} g</b><span>carbs</span></div></div>
-    ${r.floored ? `<p class="hint-box">This is the lowest target Gymlog shows for ${LOWEST[p.sex]}.${p.goal === 'lose' ? ' A slower loss is safer.' : ''}</p>` : ''}
+    ${r.floored ? `<p class="hint-box">This is the lowest target Gymlog shows for ${LOWEST[p.sex]}.${p.goal === 'lose' ? ` A slower loss is safer.${lossNote(r) || ''}` : ''}</p>` : ''}
     <p class="small">An estimate. Follow it for two weeks, then let your weekly average decide. Change by 100–200 calories if you are off pace.</p>
     ${r.protein === S.settings.protein ? `<p class="small ink2" style="margin-top:8px">${r.protein} g is your protein target.</p>` : `<button class="btn go" data-act="useprotein" data-g="${r.protein}">Use this protein target</button>`}
     ${how(p, r)}`;
