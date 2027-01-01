@@ -61,6 +61,51 @@ test('the account form opens and closes, and needs no network to do so', async (
   await expect(dlg).toBeHidden();
 });
 
+test('with an account already: "Sign in" on an empty Today, and next to "Turn on automatic backup"', async ({
+  page,
+}) => {
+  await config(page, 'key');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/');
+  const line = page.locator('#havelog'),
+    password = page.locator('#dlg').getByLabel('Password'),
+    fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  await expect(line).toHaveText('Already have an account? Sign in');
+  expect((await line.getByRole('button').boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect(await fits()).toBe(true);
+  await line.getByRole('button', { name: 'Sign in' }).click();
+  await expect(password).toHaveAttribute('autocomplete', 'current-password'); // not the form for a new account
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  await tab(page, 'plan');
+  const boxes = [];
+  for (const name of ['Turn on automatic backup', 'Sign in']) {
+    const button = page.locator('#backup').getByRole('button', { name });
+    boxes.push(await button.boundingBox());
+    expect(await button.evaluate(b => b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight)).toBe(true);
+  }
+  expect(boxes[0].y).toBe(boxes[1].y); // side by side
+  expect(Math.min(...boxes.map(b => b.height))).toBeGreaterThanOrEqual(44);
+  expect(await fits()).toBe(true);
+  await page.setViewportSize({ width: 300, height: 740 }); // too narrow for both
+  const narrow = name => page.locator('#backup').getByRole('button', { name }).boundingBox();
+  expect((await narrow('Sign in')).y).toBeGreaterThan((await narrow('Turn on automatic backup')).y + 44);
+  await page.locator('#backup').getByRole('button', { name: 'Sign in' }).click();
+  await expect(password).toHaveAttribute('autocomplete', 'current-password');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  await logOneSet(page);
+  await expect(page.locator('.next')).toBeVisible();
+  await expect(line).toHaveCount(0); // there is a log now
+});
+
+test('without a Firebase project an empty Today offers no sign-in', async ({ page }) => {
+  await config(page, '');
+  await page.goto('/');
+  await expect(page.locator('.next')).toContainText('No workouts logged yet');
+  await expect(page.getByText('Already have an account?')).toHaveCount(0);
+});
+
 test('the privacy page reads on its own and leads back to the app', async ({ page }) => {
   const asked = [];
   page.on('request', r => asked.push(new URL(r.url()).pathname));

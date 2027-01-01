@@ -98,6 +98,28 @@ test('edits on both devices, a delete and an edit made offline: both end up with
   expectNoErrors(phone, laptop);
 });
 
+test('a new device: "Sign in" on the empty Today brings the log, and then goes away', async ({ browser }) => {
+  const { email } = await pair(browser),
+    other = await device(browser),
+    line = other.locator('#havelog');
+  await line.getByRole('button', { name: 'Sign in' }).click();
+  await fillAccount(other, email);
+  await expect(other.locator('.sub')).toContainText('Last session');
+  await expect(line).toHaveCount(0);
+  expect((await readState(other)).sessions).toHaveLength(4);
+  expectNoErrors(other);
+
+  // Also when the account has no sessions yet, so nothing else on the screen changes.
+  const empty = newEmail(),
+    [first, second] = [await device(browser), await device(browser)];
+  await signIn(first, empty, { isNew: true });
+  await second.locator('#havelog').getByRole('button', { name: 'Sign in' }).click();
+  await fillAccount(second, empty);
+  await expect(second.locator('#dlg')).toBeHidden();
+  await expect(second.getByText('Already have an account?')).toBeHidden();
+  await expect(second.locator('.sub')).toHaveText('No sessions yet');
+});
+
 test('changes reach the account by themselves, and the other device when it is opened', async ({ browser }) => {
   const { phone, laptop } = await pair(browser);
   await logOneSet(phone);

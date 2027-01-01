@@ -85,7 +85,7 @@ test('the day after a first workout, Today says nothing about sessions a week', 
 test('Today has no button for the workout it already shows', async ({ page }) => {
   await seed(page, []);
   await expect(page.locator('.next')).toContainText('No workouts logged yet');
-  await expect(page.locator('.next button')).toHaveCount(0);
+  await expect(page.locator('.next [data-act="advice"]')).toHaveCount(0);
 });
 
 test('numbers on Progress have labels: est. 1-rep max, and done and planned hard sets', async ({ page }) => {

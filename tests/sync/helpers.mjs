@@ -44,7 +44,7 @@ export async function fillAccount(page, email, password = PASSWORD) {
 /** Creates the account on this device, or signs in to it, and waits for the first sync. */
 export async function signIn(page, email, { isNew = false } = {}) {
   await tab(page, 'plan');
-  await page.getByRole('button', { name: /^(Turn on automatic backup|Sign in)$/ }).click();
+  await page.getByRole('button', { name: isNew ? 'Turn on automatic backup' : 'Sign in' }).click();
   await dlg(page)
     .getByRole('button', { name: isNew ? 'New account' : 'Sign in', exact: true })
     .first()
