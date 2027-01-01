@@ -2,7 +2,7 @@
 /* Editing exercises and workouts. Each function returns new data and leaves what it was given alone. */
 import { cleanHelpers } from './data.js';
 import { INC } from './defaults.js';
-/** @import { State, Exercise, Workout } from './data.js' */
+/** @import { State, Session, Exercise, Workout } from './data.js' */
 
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 /** The first of `names` that reads the same as `to`, apart from `from` itself. */
@@ -23,19 +23,35 @@ export function exerciseNameProblem(state, from, to) {
   const clash = taken(used, from, to);
   return clash ? `You already have an exercise called ${clash}.` : null;
 }
+/** Changes a session and its other versions alike. @param {Session} s @param {(s: Session) => Session} change @returns {Session} */
+const inVersions = (s, change) => {
+  const out = change(s);
+  return out.versions ? { ...out, versions: out.versions.map(change) } : out;
+};
 /**
- * Renames an exercise everywhere: its definition, the plan, past sessions, key lifts and the workout in progress.
+ * Renames an exercise everywhere: its definition, the plan, past sessions, key lifts, the workout in progress and other devices' versions.
  * @param {State} state @param {string} from @param {string} to @returns {State}
  */
 export function renameExercise(state, from, to) {
   /** @template {{ ex: string }} T @param {T[]} list @returns {T[]} */
   const follow = list => (list.some(x => x.ex === from) ? list.map(x => (x.ex === from ? { ...x, ex: to } : x)) : list);
+  /** @param {Record<string, Exercise>} map */
+  const keys = map => Object.fromEntries(Object.entries(map).map(([n, e]) => [n === from ? to : n, e]));
+  const lifts = list => list.map(n => (n === from ? to : n)),
+    workouts = plan => plan.map(p => ({ ...p, items: follow(p.items) }));
+  const { plan, exercises, settings } = state.versions;
   return {
     ...state,
-    exercises: Object.fromEntries(Object.entries(state.exercises).map(([n, e]) => [n === from ? to : n, e])),
-    settings: { ...state.settings, key: state.settings.key.map(n => (n === from ? to : n)) },
-    plan: state.plan.map(p => ({ ...p, items: follow(p.items) })),
-    sessions: state.sessions.map(s => ({ ...s, entries: follow(s.entries) })),
+    exercises: keys(state.exercises),
+    settings: { ...state.settings, key: lifts(state.settings.key) },
+    plan: workouts(state.plan),
+    sessions: state.sessions.map(s => inVersions(s, x => ({ ...x, entries: follow(x.entries) }))),
+    versions: {
+      ...state.versions,
+      ...(plan && { plan: workouts(plan) }),
+      ...(exercises && { exercises: keys(exercises) }),
+      ...(settings && settings.key && { settings: { ...settings, key: lifts(settings.key) } }),
+    },
     draft: state.draft && { ...state.draft, items: follow(state.draft.items) },
   };
 }
@@ -67,7 +83,7 @@ export function workoutNameProblem(plan, pi, to) {
   return clash ? `You already have a workout called ${clash}.` : null;
 }
 /**
- * Renames a workout in the plan, in past sessions and in the workout in progress. The rotation goes by the last session's name.
+ * Renames a workout in the plan, in past sessions, in the workout in progress and in other devices' versions. The rotation goes by the last session's name.
  * @param {State} state @param {number} pi @param {string} to @returns {State}
  */
 export function renameWorkout(state, pi, to) {
@@ -77,7 +93,8 @@ export function renameWorkout(state, pi, to) {
   return {
     ...state,
     plan: state.plan.map(follow),
-    sessions: state.sessions.map(follow),
+    sessions: state.sessions.map(s => inVersions(s, follow)),
+    versions: { ...state.versions, ...(state.versions.plan && { plan: state.versions.plan.map(follow) }) },
     draft: state.draft && follow(state.draft),
   };
 }

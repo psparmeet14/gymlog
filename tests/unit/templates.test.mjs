@@ -46,9 +46,15 @@ test('applyTemplate: replaces the plan and nothing else', () => {
   const st = fresh();
   st.settings = { ...st.settings, target: 3, addWeight: 'first' };
   st.sessions = [
-    { id: 'a', date: '2026-12-01', name: 'Upper body 1', entries: [{ ex: 'Back squat', sets: [[40, 6]] }] },
+    {
+      id: 'a',
+      date: '2026-12-01',
+      name: 'Upper body 1',
+      entries: [{ ex: 'Back squat', sets: [[40, 6]] }],
+      updatedAt: 0,
+    },
   ];
-  st.body = [{ date: '2026-12-01', weight: 80, waist: 85, protein: true }];
+  st.body = [{ date: '2026-12-01', weight: 80, waist: 85, protein: true, updatedAt: 0 }];
   const before = structuredClone(st),
     out = applyTemplate(st, full);
   assert.deepEqual(st, before);
