@@ -71,6 +71,7 @@ export function syncHtml() {
 function redraw() {
   const box = $('#syncbox');
   if (!box) return;
+  $('#backupline').hidden = status().on; // only files count there
   const html = syncHtml(),
     had = box.contains(document.activeElement) && /** @type {HTMLElement} */ (document.activeElement).dataset.act;
   if (box.dataset.html === html) return;

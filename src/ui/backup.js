@@ -92,9 +92,10 @@ function goneEverywhere(state) {
     ? ` ${plural(n, 'session')} that ${n === 1 ? "isn't" : "aren't"} in it will be deleted on all your devices.`
     : '';
 }
-/** "Last backup 3 Nov · 2 sessions since", or how the last sync went. */
-export function backupLine() {
-  if (status().on) return syncLine().replace(/\.$/, '');
+/** How the last sync went, or else when the last file was exported. */
+export const backupLine = () => (status().on ? syncLine().replace(/\.$/, '') : exportLine());
+/** "Last backup 3 Nov · 2 sessions since". */
+function exportLine() {
   const b = backupInfo();
   if (!b.at) return b.since ? `No backup yet · ${plural(b.since, 'session')} not backed up` : 'No backup yet';
   const d = iso(new Date(b.at));
@@ -141,7 +142,7 @@ function rescueHtml() {
 export function backupCard() {
   return `<section class="card" id="backup"><h3>Backup</h3><div id="syncbox">${syncHtml()}</div>
     <p class="small ink2" style="margin:8px 0 10px">Export a backup now and then; import brings in a backup or your converted old logs (history.json).</p>
-    ${status().on ? '' : `<p class="status" id="backupline">${esc(backupLine())}</p>`}
+    <p class="status" id="backupline"${status().on ? ' hidden' : ''}>${esc(exportLine())}</p>
     <p class="status" id="storage">${storageHtml()}</p>
     ${isIOS() && !isStandalone() ? iosHint() : ''}
     <div class="row"><button class="btn" data-act="export">Export</button><button class="btn" data-act="import">Import</button></div>

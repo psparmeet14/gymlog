@@ -748,3 +748,24 @@ test("a document that can't be read is left alone, or replaced by this device's 
     null,
   );
 });
+
+test('planDifferences: what only one plan has, workout by workout', () => {
+  const item = (ex, sets = 3) => ({ ex, sets, min: 4, max: 6 }),
+    plan = [
+      { name: 'A', items: [item('Squat'), item('Bench')] },
+      { name: 'B', items: [item('Row'), item('Dip')] },
+      { name: 'C', items: [item('Curl')] },
+    ],
+    other = [
+      { name: 'A', items: [item('Squat', 5), item('Bench')] },
+      { name: 'B', items: [item('Dip'), item('Row')] },
+      { name: 'D', items: [] },
+    ];
+  assert.deepEqual(Y.planDifferences(plan, plan), []);
+  assert.deepEqual(Y.planDifferences(plan, other), [
+    { name: 'A', here: ['Squat 3 × 4–6'], other: ['Squat 5 × 4–6'] },
+    { name: 'B', here: [], other: [] },
+    { name: 'C', here: ['Curl 3 × 4–6'], other: null },
+    { name: 'D', here: null, other: [] },
+  ]);
+});

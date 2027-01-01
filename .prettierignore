@@ -7,6 +7,7 @@ tests/*.spec.mjs
 !tests/workout.spec.mjs
 !tests/calendar.spec.mjs
 !tests/learn.spec.mjs
+!tests/signed-out.spec.mjs
 tests/helpers.mjs
 
 # Prose and generated files.

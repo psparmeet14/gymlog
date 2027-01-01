@@ -913,6 +913,25 @@ a.btn {
 #parts td {
   overflow-wrap: anywhere;
 }
+#parts tbody th {
+  padding-bottom: 0;
+  border-top: 1px solid var(--hair);
+}
+#parts tbody td {
+  border-top: 0;
+}
+.status[hidden] {
+  display: none;
+}
+#syncbox .status .link {
+  flex: none;
+}
+.account .row > * {
+  padding: 0 8px;
+}
+.learn ul + p {
+  margin-top: 8px;
+}
 .status {
   display: flex;
   justify-content: space-between;

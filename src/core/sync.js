@@ -560,3 +560,23 @@ export function chooseParts(state, other) {
     }),
   };
 }
+/**
+ * What differs between two plans, workout by workout: the exercises only one of them has, or has with other sets.
+ * @param {State['plan']} here @param {State['plan']} other
+ * @returns {{ name: string, here: string[]|null, other: string[]|null }[]}  null: this plan doesn't have that workout. Two empty lists: the same exercises in another order.
+ */
+export function planDifferences(here, other) {
+  const lines = w => w && w.items.map(it => `${it.ex} ${it.sets} × ${it.min}–${it.max}`),
+    out = [];
+  for (const name of new Set([...here, ...other].map(w => w.name))) {
+    const [a, b] = [here, other].map(plan => plan.find(w => w.name === name));
+    if (same(a, b)) continue;
+    const [l, r] = [lines(a) || null, lines(b) || null];
+    out.push(
+      l && r
+        ? { name, here: l.filter(x => !r.includes(x)), other: r.filter(x => !l.includes(x)) }
+        : { name, here: l, other: r },
+    );
+  }
+  return out;
+}
