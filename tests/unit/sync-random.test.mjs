@@ -55,9 +55,13 @@ async function history(seed) {
     else if (what < 0.66) d.edit(st => void (st.settings.protein = 100 + int(90)));
     else if (what < 0.7) d.edit(st => void (st.plan = structuredClone(TEMPLATES[int(2)].plan)));
     else if (what < 0.72 && Object.keys(d.s.versions).length) d.edit(st => Y.chooseParts(st, rnd() < 0.5));
-    else if (what < 0.74 && !Y.changes(d.s, d.memo.base).length)
-      d.lose(rnd() < 0.5); // only what was backed up can come back
-    else {
+    else if (what < 0.74 && !Y.changes(d.s, d.memo.base).length) {
+      await d.sync(); // what was backed up comes back, all of it
+      const plan = JSON.stringify(d.s.plan);
+      d.lose(rnd() < 0.5);
+      await d.sync();
+      assert.equal(JSON.stringify(d.s.plan), plan, `seed ${seed}: the plan was lost`);
+    } else {
       if (rnd() < 0.3) server.meanwhile = () => all[(all.indexOf(d) + 1) % 3].sync();
       await d.sync();
     }

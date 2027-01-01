@@ -18,6 +18,8 @@ import * as toast from './toast.js';
 import * as ask from './ask.js';
 import * as timer from './timer.js';
 import * as calendar from './calendar.js';
+import * as sync from './sync.js';
+import * as versions from './versions.js';
 
 /** @type {Record<string, () => void>} */
 const VIEWS = {
@@ -65,6 +67,8 @@ const ACT = {
   ...ask.actions,
   ...timer.actions,
   ...calendar.actions,
+  ...sync.actions,
+  ...versions.actions,
 };
 /** Inputs and selects, by their data-chg. @type {Record<string, (el: any) => any>} */
 const CHG = {

@@ -11,6 +11,7 @@ import { exOptions } from './log.js';
 import { pickExercise } from './dialog.js';
 import { backupCard } from './backup.js';
 import { calendarCard } from './calendar.js';
+import { partsVersions } from './versions.js';
 import { askText } from './ask.js';
 import { toast } from './toast.js';
 import { refreshTimer } from './timer.js';
@@ -78,6 +79,7 @@ const workoutSettings = () =>
   );
 export function renderPlan() {
   view.innerHTML = `<h1>Plan</h1><p class="sub">${plural(S.plan.length, 'workout')}, in rotation. Keep the exercises fixed for 12 weeks.</p>
+  ${partsVersions()}
   ${S.plan.map(workoutCard).join('')}
   <button class="ghost" data-act="addworkout">+ Add workout</button>
   <button class="ghost" data-act="templates">Start from a template</button>

@@ -1,6 +1,6 @@
 // Deleting a session shows Undo for 8 seconds instead of asking first.
 import { test, expect } from '@playwright/test';
-import { seed, readRaw, tab } from './helpers.mjs';
+import { seed, readRaw, content, tab } from './helpers.mjs';
 
 async function deleteNewest(page) {
   await tab(page, 'history');
@@ -15,7 +15,7 @@ test('a deleted session comes back with Undo, exactly as it was', async ({ page 
   await expect(page.locator('#ask')).toBeHidden();
   expect(JSON.parse(await readRaw(page)).sessions).toHaveLength(JSON.parse(before).sessions.length - 1);
   await page.locator('#toast').getByRole('button', { name: 'Undo' }).click();
-  await expect.poll(() => readRaw(page)).toBe(before);
+  await expect.poll(async () => content(await readRaw(page))).toEqual(content(before));
   await expect(page.locator('#toast')).toBeHidden();
 });
 

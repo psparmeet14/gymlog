@@ -1,6 +1,6 @@
 // Phase 3: renaming and changing exercises, renaming workouts, changing the order and choosing lifts.
 import { test, expect } from '@playwright/test';
-import { seed, tab, readState, startWith, watchErrors, acceptDialogs, daysAgo } from './helpers.mjs';
+import { seed, tab, readState, content, startWith, watchErrors, acceptDialogs, daysAgo } from './helpers.mjs';
 
 const OLD = 'Barbell bench press';
 const openEditor = async (page, name) => {
@@ -31,7 +31,7 @@ test('renaming an exercise keeps every past session, the plan, key lifts and the
   const after = await readState(page);
   expect(uses(after)).toBe(0);
   // The same data with only the name changed.
-  expect(after).toEqual(JSON.parse(JSON.stringify(before).replaceAll(`"${OLD}"`, '"Flat bench"')));
+  expect(content(after)).toEqual(content(JSON.stringify(before).replaceAll(`"${OLD}"`, '"Flat bench"')));
 
   await page.reload();
   await expect(page.locator('.ex', { hasText: 'Flat bench' }).locator('.set.done')).toHaveCount(1);

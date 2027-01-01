@@ -54,6 +54,7 @@ export function device(server, { off = 0 } = {}) {
     /** Runs while sync waits for the person, or stores a copy. */
     ready: async () => {},
     keeping: () => {},
+    canKeep: true,
     get s() {
       return state;
     },
@@ -88,8 +89,9 @@ export function device(server, { off = 0 } = {}) {
           now,
           ready: () => d.ready(),
           keep: async (copy, first) => {
-            d.copies.push({ copy: structuredClone(copy), first });
+            if (d.canKeep) d.copies.push({ copy: structuredClone(copy), first });
             d.keeping();
+            return d.canKeep;
           },
           apply(s, m) {
             state = s;

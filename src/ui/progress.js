@@ -23,6 +23,7 @@ import {
 } from './log.js';
 import { adviceHtml } from './advice.js';
 import { lineChart, weeksChart } from './charts.js';
+import { bodyVersions } from './versions.js';
 /** @import { BodyEntry } from '../core/data.js' */
 
 function rangeFrom() {
@@ -116,6 +117,7 @@ export function renderProgress() {
     <details class="why"><summary>How is this counted?</summary><p>A hard set is any set within 10% of your heaviest weight that day, so warm-ups don't count. Muscles that help in an exercise get half a set. The bar is the last 7 days and the line marks your plan at ${esc(S.settings.target)} sessions a week. The average covers the last 4 full weeks.</p></details></section>
 
   <section class="card" id="body"><h3>Body</h3>
+    ${bodyVersions()}
     <div class="stats"><div><b>${b.weight != null ? esc(b.weight) : '–'}</b><span>kg ${dl(b.dW)}</span></div><div><b>${b.waist != null ? esc(b.waist) : '–'}</b><span>cm waist ${dl(b.dWaist)}</span></div><div><b>${b.protein}/7</b><span>protein days</span></div></div>
     ${
       b.weights.length > 1
@@ -149,7 +151,15 @@ export const actions = {
         const v = parseFloat($(id).value.replace(',', '.'));
         return isFinite(v) && v > 0 ? num(v) : null;
       };
-    const e = { date: t, weight: f('#bw'), waist: f('#bwaist'), protein: $('#bprot').checked };
+    const { versions } = /** @type {Partial<BodyEntry>} */ (S.body.find(x => x.date === t) || {});
+    const e = {
+      date: t,
+      weight: f('#bw'),
+      waist: f('#bwaist'),
+      protein: $('#bprot').checked,
+      updatedAt: 0, // save() puts the time on it
+      ...(versions && { versions }),
+    };
     S.body = S.body.filter(x => x.date !== t).concat(e);
     save();
     render();

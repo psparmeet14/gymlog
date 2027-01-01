@@ -26,6 +26,7 @@ import {
 } from './log.js';
 import { dlg, pickExercise } from './dialog.js';
 import { backupLine } from './backup.js';
+import { isSynced } from './sync.js';
 import { adviceHtml } from './advice.js';
 import { toast } from './toast.js';
 import { dockHtml, refreshTimer } from './timer.js';
@@ -253,7 +254,7 @@ export const actions = {
       (d.easy ? ' An easier workout, so your targets stay where they were.' : '') +
       (prs.length ? ` Best ever: ${prs.join('; ')}.` : '') +
       (S.plan.length ? ` Next up: ${S.plan[nextPlan()].name}.` : '');
-    ui.flashBackup = wantsBackupReminder();
+    ui.flashBackup = !isSynced() && wantsBackupReminder();
     if (ui.flashBackup) store.markReminded();
     render();
     window.scrollTo(0, 0);

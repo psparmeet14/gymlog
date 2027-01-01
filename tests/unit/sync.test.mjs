@@ -103,6 +103,25 @@ test("can't tell which is newer: both are kept, and picking one settles it every
   }
 });
 
+test('where no copy can be kept, both versions stay instead of the newer replacing the older', async () => {
+  const { phone, laptop, later } = await pair();
+  laptop.canKeep = false;
+  for (const [d, n] of /** @type {const} */ ([
+    [phone, 9],
+    [laptop, 10],
+  ])) {
+    d.put(sess('a', n)).edit(s => void (s.settings.protein = 100 + n));
+    later(60);
+  }
+  await phone.sync();
+  await laptop.sync();
+  await phone.sync();
+  inStep(phone, laptop);
+  const a = phone.get('a');
+  assert.deepEqual([a, ...a.versions].map(v => v.entries[0].sets[0][1]).sort(), [10, 9]);
+  assert.deepEqual([phone.s.settings.protein, phone.s.versions], [109, { settings: { protein: 110 } }]);
+});
+
 test('chooseVersion: the one in front or another, without the rest', () => {
   const rec = { ...sess('a', 8), versions: [sess('a', 9), sess('a', 10)] };
   assert.deepEqual(
@@ -226,6 +245,20 @@ test('missing but never deleted: downloaded again, not deleted', async () => {
     await phone.sync();
     assert.equal(phone.reps('m1'), 99);
     inStep(phone, laptop);
+  }
+  // The plan and settings this device lost come back too: the defaults it starts from don't count as a change.
+  for (const everything of [false, true]) {
+    const { phone, laptop } = await pair();
+    phone.edit(s => {
+      s.plan = structuredClone(TEMPLATES[1].plan);
+      s.settings.protein = 175;
+    });
+    await phone.sync();
+    phone.lose(everything);
+    await phone.sync();
+    await laptop.sync();
+    inStep(phone, laptop);
+    assert.deepEqual([phone.s.plan, phone.s.settings.protein], [TEMPLATES[1].plan, 175]);
   }
   // One missing session and nothing new there.
   const { phone, laptop } = await pair();

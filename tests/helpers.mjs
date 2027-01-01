@@ -33,6 +33,12 @@ export async function seed(page, sessions = sampleSessions()) {
 
 export const readRaw = page => page.evaluate(k => localStorage.getItem(k), KEY);
 export const readState = async page => JSON.parse(await readRaw(page));
+/** What the log says, without when each thing was last changed and what was deleted (that is for sync, and differs after a restore). @param {string|object} saved */
+export function content(saved) {
+  const { deleted, edited, ...state } = typeof saved === 'string' ? JSON.parse(saved) : structuredClone(saved);
+  for (const r of [...state.sessions, ...state.body]) delete r.updatedAt;
+  return state;
+}
 
 /** Writes raw text to the main key, then reloads so the app starts from it. */
 export async function startWith(page, raw) {

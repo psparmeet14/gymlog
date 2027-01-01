@@ -484,9 +484,9 @@ export class SyncError extends Error {
  * @typedef {{ base: Base, since: string|null }} Memo  What this device remembers between rounds. `since`: where the last download ended (null: download everything).
  * @typedef {{
  *   state: () => State, memo: () => Memo, now: () => number, ready: () => Promise<any>,
- *   keep: (copy: State, first: boolean) => Promise<any>,
- *   apply: (state: State, memo: Memo) => void,
- * }} Device  `apply` saves both or throws. `keep` stores a copy under Earlier versions. `ready` waits while the person is answering a question about the data.
+ *   keep: (copy: State, first: boolean) => Promise<boolean>,
+ *   apply: (state: State, memo: Memo, news?: News) => void,
+ * }} Device  `apply` saves both or throws; with `news` it follows a merge. `keep` stores a copy under Earlier versions; false when it can't. `ready` waits while the person is answering a question about the data.
  * @typedef {{ pull: (since: string|null) => Promise<{ docs: Doc[], next: string, time: number }>, push: (changes: Change[]) => Promise<string[]|null> }} Server
  *   `pull` always brings the profile, if there is one, and `time`, the server's clock. `push` takes all changes or none: null when one of them was changed there meanwhile.
  */
@@ -498,7 +498,8 @@ export async function syncRound(device, server) {
   const total = noNews();
   for (let round = 0; round < 8; round++) {
     let { base, since } = device.memo();
-    if (since !== null && isIncomplete(device.state(), base)) since = null;
+    // This device lost data: join again as if for the first time, so the defaults it started from don't pass for changes.
+    if (isIncomplete(device.state(), base)) [base, since] = [emptyBase(), null];
     const got = await server.pull(since),
       here = device.now(),
       there = readDocs(got.docs);
@@ -508,16 +509,17 @@ export async function syncRound(device, server) {
       device.apply(device.state(), { base: emptyBase(), since: null });
       continue;
     }
-    const join = async () => {
+    const join = async (/** @type {number} */ clock) => {
       await device.ready();
-      return merge(trustTimes(device.state(), base, got.time, here), base, there);
+      return merge(trustTimes(device.state(), base, got.time, clock), base, there);
     };
-    let m = await join();
+    let m = await join(here);
     if (m.copy) {
-      await device.keep(m.copy, !base.profile);
-      m = await join(); // the person may have changed something meanwhile
+      // Where no copy can be kept, no edit gives way to a newer one: without times, both versions stay.
+      const kept = await device.keep(m.copy, !base.profile);
+      m = await join(kept ? here : 0); // the person may have changed something meanwhile, too
     }
-    device.apply(m.state, { base: m.base, since: got.next });
+    device.apply(m.state, { base: m.base, since: got.next }, m.news);
     for (const k of /** @type {const} */ (['added', 'changed', 'removed', 'kept', 'two'])) total[k] += m.news[k];
     total.parts ||= m.news.parts;
 

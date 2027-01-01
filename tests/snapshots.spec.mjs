@@ -1,6 +1,6 @@
 // Earlier versions: a copy is kept before every restore, erase, import and update, and once a day; each brings back exactly what was there.
 import { test, expect } from '@playwright/test';
-import { seed, readRaw, startWith, acceptDialogs, tab, chooseFile, listSnapshots, getSnapshot, restoreSnapshot, eraseAll, sampleSessions, KEY } from './helpers.mjs';
+import { seed, readRaw, content, startWith, acceptDialogs, tab, chooseFile, listSnapshots, getSnapshot, restoreSnapshot, eraseAll, sampleSessions, KEY } from './helpers.mjs';
 
 test('restoring a backup keeps a copy that brings back the previous data exactly', async ({ page }) => {
   await acceptDialogs(page);
@@ -9,7 +9,7 @@ test('restoring a backup keeps a copy that brings back the previous data exactly
   await chooseFile(page, 'other.json', { v: 1, sessions: [] });
   await expect.poll(() => readRaw(page)).not.toBe(before);
   await restoreSnapshot(page, 'Before restoring a backup');
-  await expect.poll(() => readRaw(page)).toBe(before);
+  await expect.poll(async () => content(await readRaw(page))).toEqual(content(before));
 });
 
 test('erasing keeps a copy that brings back the previous data exactly', async ({ page }) => {
@@ -18,7 +18,7 @@ test('erasing keeps a copy that brings back the previous data exactly', async ({
   await eraseAll(page);
   await expect.poll(async () => JSON.parse(await readRaw(page)).sessions.length).toBe(0);
   await restoreSnapshot(page, 'Before erasing');
-  await expect.poll(() => readRaw(page)).toBe(before);
+  await expect.poll(async () => content(await readRaw(page))).toEqual(content(before));
   await expect(page.locator('#toast')).toContainText('Restored the copy');
 });
 
@@ -38,19 +38,21 @@ test('importing history keeps a copy first, and importing the same file twice ad
 });
 
 test('data saved by version 1 is upgraded on opening, with a copy of the old data kept first', async ({ page }) => {
-  const st = JSON.parse(await seed(page));
-  // The same log as version 1 saved it: no helper muscles, Romanian deadlift or newer settings.
+  const { versions, ...st } = content(await seed(page));
+  // The same log as version 1 saved it: no edit times, helper muscles, Romanian deadlift or newer settings.
   for (const e of Object.values(st.exercises)) delete e.also;
   delete st.exercises['Romanian deadlift'];
   for (const k of ['addWeight', 'sound', 'awake', 'goal', 'sex', 'age', 'height', 'daily']) delete st.settings[k];
   const old = JSON.stringify({ ...st, v: 1 });
   await startWith(page, old);
-  await expect.poll(async () => JSON.parse(await readRaw(page)).v).toBe(5);
+  await expect.poll(async () => JSON.parse(await readRaw(page)).v).toBe(6);
   const now = JSON.parse(await readRaw(page));
   expect(now.exercises['Barbell bench press'].also).toEqual(['Triceps']);
   expect(now.exercises['Romanian deadlift']).toBeTruthy();
   expect(now.settings).toEqual({ ...st.settings, addWeight: 'all', sound: true, awake: true, goal: null, sex: null, age: null, height: null, daily: 'sit' });
-  expect({ ...now, v: 1, exercises: st.exercises, settings: st.settings }).toEqual({ ...st, v: 1 }); // nothing else changed
+  expect([now.versions, now.deleted, now.edited]).toEqual([versions, { sessions: {}, body: {} }, { plan: 0, exercises: 0, settings: 0, versions: 0 }]);
+  expect(now.sessions.every(x => x.updatedAt === 0)).toBe(true); // not known, so never taken for newer
+  expect({ ...content(now), v: 1, versions: undefined, exercises: st.exercises, settings: st.settings }).toEqual({ ...st, v: 1 }); // nothing else changed
   const snap = (await listSnapshots(page)).find(s => s.reason === 'Before update');
   expect((await getSnapshot(page, snap.id)).data).toBe(old);
 });
@@ -110,6 +112,6 @@ test('a damaged saved state can be replaced from an earlier version on the recov
   const row = page.locator('#recovery .snap', { hasText: 'Before restoring a backup' }).first();
   await row.getByRole('button', { name: 'Restore' }).click();
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-  await expect.poll(() => readRaw(page)).toBe(good);
+  await expect.poll(async () => content(await readRaw(page))).toEqual(content(good));
   void KEY;
 });

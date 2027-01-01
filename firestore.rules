@@ -1,0 +1,18 @@
+// Who can read and write what in Gymlog's automatic backup: each person their own log, and nobody else's.
+// Publishing is done by hand (docs/FIREBASE.md). tests/sync/rules.spec.mjs checks these rules.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{kind}/{id} {
+      function mine() {
+        return request.auth != null && request.auth.uid == uid && kind in ['sessions', 'body', 'profile'];
+      }
+      function wellFormed(d) {
+        return d.keys().hasOnly(['json', 'deleted', 'v', 'at']) && d.json is string && d.deleted is bool && d.v is int
+          && d.at == request.time;
+      }
+      allow read, delete: if mine();
+      allow create, update: if mine() && wellFormed(request.resource.data);
+    }
+  }
+}

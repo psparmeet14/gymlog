@@ -8,6 +8,8 @@ import { today } from '../clock.js';
 import { esc, plural, capitalize, download, view, render } from './common.js';
 import { snapsHtml, leaveRecovery } from './backup.js';
 import { ask } from './ask.js';
+import { status } from '../sync.js';
+import { syncLine } from './sync.js';
 import { reloadWithUpdate } from './update.js';
 
 export function renderRecovery() {
@@ -28,6 +30,7 @@ export function renderRecovery() {
     <button class="btn wide" data-act="rcdownload">Download the saved data</button>
     <button class="btn wide" data-act="import">Restore a backup file</button>
     <section class="card"><h3>Earlier versions</h3><div id="snaplist">${snapsHtml()}</div></section>
+    ${status().on ? `<p class="small ink2 center">Your account has a copy too. ${esc(syncLine())} It comes back after you choose Start fresh.</p>` : ''}
     <button class="link danger" data-act="rcfresh">Start fresh</button></section>`;
 }
 

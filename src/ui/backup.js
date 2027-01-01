@@ -5,11 +5,24 @@ import { fresh } from '../core/defaults.js';
 import { iso } from '../core/dates.js';
 import { doneCount } from '../core/progression.js';
 import * as store from '../store.js';
-import { S, commit, setState, rescueKeys, rescued, snapshotNow, readBackup, NOT_GYMLOG, backupInfo } from '../store.js';
+import { forget, status } from '../sync.js';
+import {
+  S,
+  commit,
+  setState,
+  startFrom,
+  rescueKeys,
+  rescued,
+  snapshotNow,
+  readBackup,
+  NOT_GYMLOG,
+  backupInfo,
+} from '../store.js';
 import { today } from '../clock.js';
 import { $, esc, fmtDate, fmtStamp, plural, download, saveFile, isIOS, isStandalone, ui, render } from './common.js';
 import { toast } from './toast.js';
 import { ask } from './ask.js';
+import { syncHtml, syncLine } from './sync.js';
 
 /** @type {'protected'|'installed'|'at-risk'|null} */
 let storageState = null;
@@ -37,7 +50,12 @@ export async function replaceAll(state, reason) {
   if (store.recovery) {
     if (!(await leaveRecovery())) return false;
   } else await snapshotNow(reason);
-  setState(state);
+  // What was deleted here before stays deleted, also when the account hasn't heard of it yet.
+  const deleted = {
+    sessions: { ...state.deleted.sessions, ...S.deleted.sessions },
+    body: { ...state.deleted.body, ...S.deleted.body },
+  };
+  setState({ ...state, deleted });
   ui.open = null;
   ui.detail = null;
   ui.flash = null;
@@ -66,8 +84,17 @@ export const leftOut = dropped => {
   const n = GymlogData.droppedCount(dropped);
   return n ? ` ${GymlogData.describeDropped(dropped)} couldn't be read and ${n === 1 ? 'was' : 'were'} left out.` : '';
 };
-/** "Last backup 3 Nov · 2 sessions since". */
+/** What restoring this data deletes from the account, and so from every device. @param {import('../core/data.js').State} state */
+function goneEverywhere(state) {
+  const stays = new Set(state.sessions.map(s => s.id)),
+    n = status().linked ? S.sessions.filter(s => !stays.has(s.id)).length : 0;
+  return n
+    ? ` ${plural(n, 'session')} that ${n === 1 ? "isn't" : "aren't"} in it will be deleted on all your devices.`
+    : '';
+}
+/** "Last backup 3 Nov · 2 sessions since", or how the last sync went. */
 export function backupLine() {
+  if (status().on) return syncLine().replace(/\.$/, '');
   const b = backupInfo();
   if (!b.at) return b.since ? `No backup yet · ${plural(b.since, 'session')} not backed up` : 'No backup yet';
   const d = iso(new Date(b.at));
@@ -112,8 +139,9 @@ function rescueHtml() {
 
 /** The backup card. */
 export function backupCard() {
-  return `<section class="card" id="backup"><h3>Backup</h3><p class="small ink2" style="margin-bottom:10px">Everything is stored on this phone only. Export a backup now and then; import brings in a backup or your converted old logs (history.json).</p>
-    <p class="status" id="backupline">${esc(backupLine())}</p>
+  return `<section class="card" id="backup"><h3>Backup</h3><div id="syncbox">${syncHtml()}</div>
+    <p class="small ink2" style="margin:8px 0 10px">Export a backup now and then; import brings in a backup or your converted old logs (history.json).</p>
+    ${status().on ? '' : `<p class="status" id="backupline">${esc(backupLine())}</p>`}
     <p class="status" id="storage">${storageHtml()}</p>
     ${isIOS() && !isStandalone() ? iosHint() : ''}
     <div class="row"><button class="btn" data-act="export">Export</button><button class="btn" data-act="import">Import</button></div>
@@ -145,7 +173,7 @@ export async function importData(obj) {
     S.sessions.length &&
     !(await ask({
       title: `Replace everything with this backup (${plural(n, 'session')})?`,
-      text: 'Your current data is kept under Earlier versions first.',
+      text: `Your current data is kept under Earlier versions first.${goneEverywhere(r.state)}`,
       ok: 'Replace',
     }))
   )
@@ -168,6 +196,8 @@ export const actions = {
     const yes = await ask({
       title: 'Erase all data?',
       text: `This erases every session, body entry and plan change on this device. ${
+        status().linked ? `It also signs you out of ${status().email}, which keeps its copy. ` : ''
+      }${
         store.snapsOk
           ? 'You can bring it back from Earlier versions on this page.'
           : "It can't be undone, because this browser can't keep earlier versions. Export a backup first."
@@ -177,7 +207,8 @@ export const actions = {
     });
     if (!yes) return;
     await snapshotNow('Before erasing');
-    setState(fresh());
+    forget();
+    startFrom(fresh());
     ui.flash = null;
     ui.flashBackup = false;
     commit();
@@ -205,7 +236,7 @@ export const actions = {
       !store.recovery &&
       !(await ask({
         title: `Go back to the copy from ${fmtStamp(snap.at)} (${plural(r.state.sessions.length, 'session')})?`,
-        text: 'Your current data is kept under Earlier versions first.',
+        text: `Your current data is kept under Earlier versions first.${goneEverywhere(r.state)}`,
         ok: 'Restore',
       }))
     )
