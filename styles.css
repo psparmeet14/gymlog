@@ -889,6 +889,16 @@ a.btn {
 #syncbox .btn {
   margin-top: 10px;
 }
+/* As wide as their words need, and below each other where that doesn't fit. */
+#syncbox .row {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+#syncbox .row > * {
+  flex: auto;
+  width: auto;
+  padding: 0 8px;
+}
 #syncbox .link {
   display: inline-flex;
   align-items: center;

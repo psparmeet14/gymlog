@@ -63,13 +63,19 @@ export function syncHtml() {
   if (!sync.isOffered()) return '<p class="small ink2">Everything is stored on this phone only.</p>';
   if (!s.on)
     return `<p class="small ink2">${s.linked ? `You are signed out of ${esc(s.email)}. Changes stay on this phone until you sign in.` : 'Everything is stored on this phone only. Automatic backup also keeps your log in an account, so it survives a lost phone and is the same on all your devices.'}</p>
-      <button class="btn go" data-act="${s.linked ? 'syncin' : 'syncup'}">${s.linked ? 'Sign in' : 'Turn on automatic backup'}</button>${PRIVACY}`;
+      <div class="row">${s.linked ? '' : '<button class="btn go" data-act="syncup">Turn on automatic backup</button>'}<button class="btn go" data-act="syncin">Sign in</button></div>${PRIVACY}`;
   return `<p class="small ink2">Your log is on this phone and in your account, ${esc(s.email)}.</p>
     <p class="status"><span class="${s.problem && s.problem !== 'offline' && !s.busy ? 'warn' : ''}" role="status">${esc(syncLine())}</span>${s.problem === 'newer' ? '<button class="link tall" data-act="rcreload">Reload</button>' : `<button class="link tall" data-act="syncnow"${s.busy ? ' disabled' : ''}>Sync now</button>`}</p>
     <div class="between mid"><button class="link tall" data-act="syncout">Sign out</button><button class="link tall danger" data-act="syncdelete">Delete my account and cloud data</button></div>${PRIVACY}`;
 }
+/** On a screen without a log: where someone with an account finds theirs. */
+export const haveLog = () =>
+  sync.isOffered() && !status().on
+    ? '<p class="small ink2" id="havelog">Already have an account? <button class="link tall" data-act="syncin">Sign in</button></p>'
+    : '';
 /** Draws only this part of the card again. */
 function redraw() {
+  if (status().on) $('#havelog')?.remove();
   const box = $('#syncbox');
   if (!box) return;
   $('#backupline').hidden = status().on; // only files count there

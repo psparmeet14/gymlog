@@ -26,7 +26,7 @@ import {
 } from './log.js';
 import { dlg, pickExercise } from './dialog.js';
 import { backupLine } from './backup.js';
-import { isSynced } from './sync.js';
+import { isSynced, haveLog } from './sync.js';
 import { adviceHtml } from './advice.js';
 import { toast } from './toast.js';
 import { dockHtml, refreshTimer } from './timer.js';
@@ -81,7 +81,7 @@ export function renderToday() {
     h += `<section class="card flash"><b>Saved.</b> ${esc(ui.flash)}${ui.flashBackup ? `<div class="remind"><span class="small ink2">${esc(backupLine())}.</span><button class="btn" data-act="export">Back up now</button></div>` : ''}</section>`;
   if (!d || !d.editId) {
     const x = insights()[0];
-    h += `<section class="card next">${adviceHtml(x, x.action !== 'workout')}</section>`; // today's workout is already here
+    h += `<section class="card next">${adviceHtml(x, x.action !== 'workout')}${last ? '' : haveLog()}</section>`; // today's workout is already here
   }
   if (!d) {
     view.innerHTML = h + '<p class="empty">Add a workout in Plan to get started.</p>';
