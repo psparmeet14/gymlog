@@ -4,8 +4,8 @@ import { S, save, onChange, keepCopy } from '../store.js';
 import { $, ui, view, render } from './common.js';
 import { makeDraft, nextPlan } from './log.js';
 
-/** True while a question or dialog is open. */
-const asking = () => !!$('dialog[open]');
+/** True while a question or dialog is open. The one about signing out doesn't count: it holds nothing of the log, and syncs before it removes it. */
+const asking = () => [...document.querySelectorAll('dialog[open]')].some(d => !$('#signout', d));
 /** True while something on the screen is being typed in or chosen. */
 const typing = () => {
   const el = document.activeElement;

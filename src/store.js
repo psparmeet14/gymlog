@@ -39,7 +39,7 @@ let _idx = null,
 let known = contents(S),
   lastRaw = null;
 const listeners = new Set();
-/** @typedef {'snaps'|'storage'|'saveFailed'|'changed'|'replaced'|'recovered'} Change  'changed': something that syncs was saved. 'recovered': the recovery screen was left, with other data. 'replaced': another tab saved, and this one took it over. */
+/** @typedef {'snaps'|'storage'|'saveFailed'|'changed'|'replaced'|'recovered'|'cleared'} Change  'changed': something that syncs was saved. 'recovered': the recovery screen was left, with other data. 'replaced': another tab saved, and this one took it over. 'cleared': everything was removed from this device. */
 /** Calls fn with what happened. @param {(what: Change) => void} fn */
 export const onChange = fn => listeners.add(fn);
 const emit = what => {
@@ -63,6 +63,20 @@ export function clearRecovery() {
 export function startFrom(state) {
   setState(state);
   known = contents(state);
+}
+
+/**
+ * Removes everything from this device: the log, its earlier versions, text that couldn't be read and the bookkeeping. Nothing counts as deleted.
+ * False when the earlier versions are still there.
+ */
+export async function clearDevice() {
+  for (const k of [KEY, META_KEY, ...rescueKeys()]) localStorage.removeItem(k); // first, so that saving keeps no copy of it
+  startFrom(fresh());
+  save(); // an empty log rather than none: other tabs take it over instead of putting theirs back
+  emit('cleared');
+  const gone = await Snapshots.clear();
+  await refreshSnaps();
+  return gone || !snapsOk;
 }
 
 /* ---------- bookkeeping kept beside the data: last backup, last daily snapshot, last reminder ---------- */

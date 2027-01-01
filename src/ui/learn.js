@@ -2,7 +2,7 @@
 /* Learn: the basics, read from learn.html so that the page and the tab share one copy, and the "Your numbers" calculator. */
 import { YOUNG, UNDERWEIGHT, GOAL_LABEL, isSensible, yourNumbers } from '../core/goals.js';
 import { list } from '../core/analysis.js';
-import { S, save, commit, recovery } from '../store.js';
+import { S, save, commit, recovery, onChange } from '../store.js';
 import { status } from '../sync.js';
 import { $, esc, options, ui, view, render } from './common.js';
 import { bodyStats } from './log.js';
@@ -51,6 +51,9 @@ const DAILY = { sit: 'Mostly sitting', feet: 'On your feet', physical: 'Physical
 /** Weight and sessions typed here are for the calculator only. They give way when the log or the setting they were filled in from changes. @type {Record<string, { text: string, was: number|null }>} */
 const typed = {};
 const known = () => ({ weight: bodyStats().weight, sessions: S.settings.target });
+onChange(what => {
+  if (what === 'cleared') for (const f of Object.keys(typed)) delete typed[f];
+});
 /** @param {'weight'|'sessions'} f */
 const filledIn = f => (typed[f] && typed[f].was === known()[f] ? typed[f].text : (known()[f] ?? ''));
 /** @param {string} f @param {string} label @param {any} value @param {string} [mode] */

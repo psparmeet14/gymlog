@@ -890,6 +890,19 @@ a.btn {
   margin-top: 10px;
 }
 /* As wide as their words need, and below each other where that doesn't fit. */
+#signout p {
+  overflow-wrap: anywhere; /* a long email address */
+}
+#signout .btn {
+  width: 100%;
+  margin-top: 14px;
+}
+#signout .btn + .small {
+  margin-top: 6px;
+}
+#signout .danger {
+  color: var(--bad);
+}
 #syncbox .row {
   flex-wrap: wrap;
   row-gap: 0;

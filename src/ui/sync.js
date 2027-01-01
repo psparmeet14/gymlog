@@ -3,13 +3,14 @@
 import * as sync from '../sync.js';
 import { status } from '../sync.js';
 import { iso, pad } from '../core/dates.js';
-import { S } from '../store.js';
+import { doneCount } from '../core/progression.js';
+import { S, clearDevice, rescueKeys } from '../store.js';
 import { today, now } from '../clock.js';
-import { $, esc, fmtStamp } from './common.js';
+import { $, esc, fmtStamp, plural, ui, render } from './common.js';
 import { aroundChange, ready } from './refresh.js';
 import { dlg } from './dialog.js';
 import { ask } from './ask.js';
-import { toast } from './toast.js';
+import { toast, clearToasts } from './toast.js';
 
 const MINUTE = 60e3,
   WEEK = 7 * 24 * 60 * MINUTE;
@@ -28,6 +29,7 @@ const WHY = {
   signin: 'Sign in again to go on.',
   quota: "Today's free limit is used up. It will try again later.",
   busy: 'Another device is syncing too. It will try again.',
+  tab: 'Gymlog is syncing in another tab. Close that tab and try again.',
   newer: 'Another device has a newer version of Gymlog. Reload to update this one.',
   refused: "Your account didn't accept the changes. They are safe on this device, so export a backup.",
   full: 'Could not save: storage is full or blocked.',
@@ -201,6 +203,48 @@ dlg.addEventListener('cancel', e => {
   if (sending) e.preventDefault();
 });
 
+/* ---------- signing out ---------- */
+const KEEP = '<button type="button" class="btn go" data-act="outkeep">Keep on this device</button>';
+/** @param {string} title @param {string} body  HTML */
+function leaving(title, body) {
+  dlg.innerHTML = `<div id="signout" class="account"><h2 tabindex="-1" autofocus>${title}</h2>${body}
+    <button type="button" class="btn" data-act="dcancel">Cancel</button></div>`;
+  if (!dlg.open) dlg.showModal();
+  $('h2', dlg).focus();
+}
+/** What would be lost with the log on this device, in words. @param {import('../core/sync.js').Change[]} left  what the account doesn't have */
+function onlyHere(left) {
+  const changed = kind => left.filter(c => c.kind === kind && !c.deleted).length,
+    sessions = changed('sessions'),
+    body = changed('body'),
+    deleted = left.filter(c => c.deleted).length,
+    d = S.draft,
+    done = d ? doneCount(d) : 0;
+  return [
+    sessions && plural(sessions, 'new or changed session'),
+    body && `${body} body ${body === 1 ? 'entry' : 'entries'}`,
+    deleted && plural(deleted, 'deletion'),
+    changed('profile') && 'changes to your plan, exercises or settings',
+    d && d.editId
+      ? 'your changes to the session you are editing'
+      : done && `the workout in progress (${plural(done, 'set')} done)`,
+    rescueKeys().length && "saved data that couldn't be read",
+  ].filter(Boolean);
+}
+/** Signs out and leaves this device as if Gymlog had never been used on it. */
+async function removeLog() {
+  sync.forget();
+  const all = await clearDevice();
+  dlg.close();
+  clearToasts();
+  Object.assign(ui, { tab: 'today', open: null, detail: null, flash: null, flashBackup: false });
+  render();
+  window.scrollTo(0, 0);
+  toast(
+    `Signed out. Your log is removed from this device.${all ? '' : " Its earlier versions could not be removed: clear this site's data in the browser."}`,
+  );
+}
+
 export const actions = {
   syncup() {
     openAccount(true, dlg.open ? typedEmail() : undefined);
@@ -220,8 +264,40 @@ export const actions = {
     sync.syncNow();
   },
   syncout() {
+    leaving(
+      'Sign out',
+      `<p class="ink2">You are signed in as ${esc(status().email)}. What should happen to the log on this device?</p>
+      <button type="button" class="btn go" data-act="outremove">Remove from this device</button>
+      <p class="small ink2">For a shared or borrowed device. Syncs first, then clears the log and its earlier versions here. Your account keeps the log, and signing in brings it back.</p>
+      ${KEEP}
+      <p class="small ink2">For your own device. The log stays as it is. Changes are not synced until you sign in again.</p>
+      <p class="small" id="outstatus" role="status"></p>`,
+    );
+  },
+  outkeep() {
+    dlg.close();
     sync.signOut();
-    toast('Signed out. Your log stays on this phone.');
+    toast('Signed out. Your log stays on this device.');
+  },
+  async outremove() {
+    const box = $('#signout', dlg);
+    for (const b of box.querySelectorAll('.go')) b.disabled = true; // Cancel still works
+    $('#outstatus', box).textContent = 'Syncing first…';
+    const { problem, left } = await sync.syncLast();
+    if (!dlg.open || !box.isConnected) return; // cancelled meanwhile
+    const only = onlyHere(left);
+    if (!problem && !only.length) return removeLog();
+    leaving(
+      only.length ? 'Not everything is in your account' : "Can't check your account",
+      `${problem ? `<p class="ink2">${esc(why({ code: problem }))}</p>` : ''}
+      <p class="ink2">${only.length ? `Only on this device: ${esc(only.join(', '))}. Removing the log now deletes that for good.` : `As far as this device knows, your account has everything.${status().syncedAt ? ` Last synced ${ago(status().syncedAt)}.` : ''}`}</p>
+      ${KEEP}
+      <button type="button" class="btn go danger" data-act="outanyway">Remove anyway</button>`,
+    );
+  },
+  outanyway(b) {
+    b.disabled = true;
+    return removeLog();
   },
   syncdelete() {
     dlg.innerHTML = form(
