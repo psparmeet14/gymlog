@@ -263,6 +263,11 @@ test('Body: with fewer than 4 weigh-ins in a week it is as before', async ({ pag
   await page.locator('#bw').fill('79.4');
   await page.getByRole('button', { name: 'Save today' }).click();
   await expect(page.locator('#pace')).toContainText('79.4 kg on average');
+  // The same weight as yesterday, typed on a screen drawn yesterday, is still a weigh-in.
+  expect((await readState(page)).body.find(b => b.date === '2026-12-27')).toMatchObject({
+    weight: 79.4,
+    protein: true,
+  });
 });
 
 test('Body: waist against height, once the height is known', async ({ page }) => {

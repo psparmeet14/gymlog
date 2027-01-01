@@ -147,27 +147,24 @@ export const actions = {
   },
   savebody() {
     const t = today(),
-      {
-        weight = null,
-        waist = null,
-        protein = false,
-        versions,
-      } = /** @type {Partial<BodyEntry>} */ (S.body.find(x => x.date === t) || {});
-    // A box nobody touched keeps what is saved: another device may have filled it in since the screen was drawn.
+      saved = S.body.find(x => x.date === t);
+    // A box nobody touched keeps what is saved for today: another device may have filled it in since the screen was
+    // drawn. With nothing saved for today the boxes count as they are, also when they were drawn yesterday.
     const f = (id, was) => {
       const el = $(id),
         v = parseFloat(el.value.replace(',', '.'));
-      if (el.value === el.defaultValue) return was;
+      if (saved && el.value === el.defaultValue) return was;
       return isFinite(v) && v > 0 ? num(v) : null;
     };
     const hit = $('#bprot');
+    /** @type {BodyEntry} */
     const e = {
       date: t,
-      weight: f('#bw', weight),
-      waist: f('#bwaist', waist),
-      protein: hit.checked === hit.defaultChecked ? protein : hit.checked,
+      weight: f('#bw', saved?.weight),
+      waist: f('#bwaist', saved?.waist),
+      protein: saved && hit.checked === hit.defaultChecked ? saved.protein : hit.checked,
       updatedAt: 0, // save() puts the time on it
-      ...(versions && { versions }),
+      ...(saved?.versions && { versions: saved.versions }),
     };
     S.body = S.body.filter(x => x.date !== t).concat(e);
     save();
