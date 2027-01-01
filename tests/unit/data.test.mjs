@@ -6,7 +6,7 @@ import { fresh } from '../../src/core/defaults.js';
 const sess = (id, date, entries = []) => ({ id, date, name: 'Upper body 1', entries });
 
 test('VERSION and MUSCLES', () => {
-  assert.equal(D.VERSION, 5);
+  assert.equal(D.VERSION, 6);
   assert.ok(D.MUSCLES.includes('Hamstrings & glutes') && D.MUSCLES.at(-1) === 'Other');
 });
 
@@ -152,15 +152,93 @@ test('migration 4 → 5: the goal and the calculator answers start empty, and no
     extra: { keep: true },
   };
   const before = structuredClone(v4),
-    v5 = D.migrate(v4);
+    v5 = D.migrate(v4, D.MIGRATIONS, 5);
   assert.deepEqual(v4, before);
   assert.deepEqual(v5, {
     ...before,
     v: 5,
     settings: { ...before.settings, goal: null, sex: null, age: null, height: null, daily: 'sit' },
   });
-  assert.deepEqual(D.normalize(structuredClone(v5), fresh()), { ok: true, state: v5, dropped: {} });
-  assert.deepEqual(D.migrate({ v: 4, settings: 5 }), { v: 5, settings: 5 });
+  assert.deepEqual(D.migrate({ v: 4, settings: 5 }, undefined, 5), { v: 5, settings: 5 });
+});
+
+test('migration 5 → 6: records get an edit time that is not known, with no delete markers, and nothing else changes', () => {
+  const v5 = {
+    v: 5,
+    settings: fresh().settings,
+    exercises: { 'Back squat': { muscle: 'Quads', type: 'barbell' } },
+    plan: [{ name: 'A', items: [{ ex: 'Back squat', sets: 3, min: 6, max: 10 }] }],
+    sessions: [{ ...sess('s1', '2026-12-01', [{ ex: 'Back squat', sets: [[40, 8]] }]), easy: true }],
+    body: [{ date: '2026-12-01', weight: 80, waist: 85, protein: true }],
+    draft: null,
+    extra: { keep: true },
+  };
+  const before = structuredClone(v5),
+    v6 = D.migrate(v5);
+  assert.deepEqual(v5, before);
+  assert.deepEqual(v6, {
+    ...before,
+    v: 6,
+    sessions: [{ ...before.sessions[0], updatedAt: 0 }],
+    body: [{ ...before.body[0], updatedAt: 0 }],
+    deleted: { sessions: {}, body: {} },
+    edited: { plan: 0, exercises: 0, settings: 0, versions: 0 },
+    versions: {},
+  });
+  assert.deepEqual(D.normalize(structuredClone(v6), fresh()), { ok: true, state: v6, dropped: {} });
+  // Parts that aren't usable are left for normalize to judge.
+  const odd = D.migrate({ v: 5, sessions: 'x', body: [7] });
+  assert.deepEqual([odd.sessions, odd.body], ['x', [7]]);
+  assert.equal('body' in D.migrate({ v: 5, sessions: [] }), false);
+});
+
+test('normalize: edit times, delete markers and other versions are kept when they make sense', () => {
+  const clean = more => D.normalize({ v: D.VERSION, sessions: [], ...more }, fresh()).state,
+    other = {
+      ...sess('ignored', '2026-12-02', [
+        {
+          ex: 'Squat',
+          sets: [
+            [50, 5],
+            ['x', 1],
+          ],
+        },
+      ]),
+      updatedAt: 7,
+    };
+  // A session's other versions: cleaned, under the session's own id, without versions of their own.
+  const [s, plain] = clean({
+    sessions: [
+      { ...sess('a', '2026-12-01'), updatedAt: '5', versions: [{ ...other, versions: [other] }, { date: 'x' }, 7] },
+      { ...sess('b', '2026-12-01'), updatedAt: -1, versions: ['junk'] },
+    ],
+  }).sessions;
+  assert.equal(s.updatedAt, 5);
+  assert.deepEqual(s.versions, [{ ...other, id: 'a', entries: [{ ex: 'Squat', sets: [[50, 5]] }] }]);
+  assert.deepEqual([plain.updatedAt, 'versions' in plain], [0, false]);
+  const [b] = clean({
+    body: [{ date: '2026-12-01', weight: 80, waist: null, protein: true, versions: [{ weight: '81' }, null] }],
+  }).body;
+  assert.deepEqual(b.versions, [{ date: '2026-12-01', weight: 81, waist: null, protein: false, updatedAt: 0 }]);
+
+  const st = clean({
+    deleted: { sessions: { s1: 5, s2: 'x', s3: '6' }, body: 7 },
+    edited: { plan: 5, settings: 'x' },
+    versions: {
+      plan: [{ name: 'A', items: [] }, 7],
+      exercises: { Squat: { muscle: 'Legs', type: 'x' } },
+      settings: { bar: -1, protein: 150 },
+    },
+  });
+  assert.deepEqual(st.deleted, { sessions: { s1: 5, s3: 6 }, body: {} });
+  assert.deepEqual(st.edited, { plan: 5, exercises: 0, settings: 0, versions: 0 });
+  assert.deepEqual(st.versions, {
+    plan: [{ name: 'A', items: [] }],
+    exercises: { Squat: { muscle: 'Other', type: 'kg' } },
+    settings: { bar: 20, protein: 150 }, // only the settings it names
+  });
+  for (const junk of [5, { plan: 1, exercises: 2, settings: 3 }])
+    assert.deepEqual(clean({ versions: junk }).versions, {});
 });
 
 test('normalize: the goal and the calculator answers are kept when they make sense, and left empty when not', () => {
@@ -273,8 +351,11 @@ test('normalize: helper muscles are known muscles, once each, and never the main
 
 test('normalize: clean data comes back unchanged, unknown fields and key order kept', () => {
   const st = { ...fresh(), extra: { keep: true } };
-  st.sessions = [sess('s1', '2026-12-01', [{ ex: 'Back squat', sets: [[40, 8, 'note']], raw: '40x8' }])];
-  st.body = [{ date: '2026-12-01', weight: 80, waist: 85, protein: true }];
+  st.sessions = [
+    { ...sess('s1', '2026-12-01', [{ ex: 'Back squat', sets: [[40, 8, 'note']], raw: '40x8' }]), updatedAt: 5 },
+  ];
+  st.sessions[0].versions = [{ ...st.sessions[0] }];
+  st.body = [{ date: '2026-12-01', weight: 80, waist: 85, protein: true, updatedAt: 6 }];
   const r = D.normalize(structuredClone(st), fresh());
   assert.equal(r.ok, true);
   assert.deepEqual(r.dropped, {});
@@ -353,7 +434,7 @@ test("normalize: leaves out records it can't use and counts them", () => {
     ['a', 'a-2'],
   );
   assert.deepEqual(r.state.sessions[0].entries, [{ ex: 'Squat', sets: [[40, 8]] }]);
-  assert.deepEqual(r.state.body, [{ date: '2026-12-01', weight: 80.5, waist: null, protein: false }]);
+  assert.deepEqual(r.state.body, [{ date: '2026-12-01', weight: 80.5, waist: null, protein: false, updatedAt: 0 }]);
   assert.deepEqual(r.state.plan, [{ name: 'A', items: [{ ex: 'Squat', sets: 3, min: 10, max: 10 }] }]);
   assert.deepEqual(r.state.exercises, {
     Squat: { muscle: 'Other', type: 'barbell' },

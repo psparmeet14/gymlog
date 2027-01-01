@@ -1,6 +1,6 @@
 // Export and import, the backup status line and the weekly reminder.
 import { test, expect } from '@playwright/test';
-import { seed, readRaw, acceptDialogs, tab, chooseFile, exportText, eraseAll, logOneSet, sampleSessions } from './helpers.mjs';
+import { seed, readRaw, content, acceptDialogs, tab, chooseFile, exportText, eraseAll, logOneSet, sampleSessions } from './helpers.mjs';
 
 test('export, erase, import gives identical data', async ({ page }) => {
   await acceptDialogs(page);
@@ -14,7 +14,7 @@ test('export, erase, import gives identical data', async ({ page }) => {
   await eraseAll(page);
   await expect.poll(async () => JSON.parse(await readRaw(page)).sessions.length).toBe(0);
   await chooseFile(page, file.name, file.text);
-  await expect.poll(() => readRaw(page)).toBe(before);
+  await expect.poll(async () => content(await readRaw(page))).toEqual(content(before));
 });
 
 test('the backup card shows when the last backup was and what is new since', async ({ page }) => {
@@ -88,5 +88,5 @@ test('a backup with some unreadable records restores the rest and says what was 
   });
   await expect.poll(() => seen.at(-1)).toBe("Restored 1 session. 1 session and 1 set couldn't be read and were left out.");
   const s = JSON.parse(await readRaw(page));
-  expect(s.sessions).toEqual([{ id: 'a', date: '2026-10-01', name: 'Upper body 1', entries: [{ ex: 'Barbell bench press', sets: [[40, 6]] }] }]);
+  expect(content(s).sessions).toEqual([{ id: 'a', date: '2026-10-01', name: 'Upper body 1', entries: [{ ex: 'Barbell bench press', sets: [[40, 6]] }] }]);
 });

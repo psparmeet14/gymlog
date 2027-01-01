@@ -166,6 +166,10 @@ test('calculator: under 18, underweight, the calorie floor and slips', async ({ 
   await expect(note).toHaveText(
     'This is the lowest target Gymlog shows for women. A slower loss is safer. But you burn about 1,210 calories a day, so on this target you will lose very little.',
   );
+  const last = 'An estimate. Follow it for two weeks, then let your weekly average decide. ';
+  await expect(result(page)).toContainText(
+    `${last}If you are off pace, eat 100–200 calories more or walk more, but don't eat less.`,
+  );
   await type(page, 'Age', '100');
   await expect(note).toContainText('But you burn about 970 calories a day, so you will not lose fat on this target.');
   await type(page, 'Age', '60');
@@ -240,6 +244,15 @@ test('Body: the weekly average, its change and one line about the goal', async (
   await expect(field(page, 'Goal')).toHaveValue('gain'); // the same setting
 });
 
+test('Body: someone close to the lowest target is told to walk more, not to eat less', async ({ page }) => {
+  const who = { sex: 'female', age: 60, height: 155, goal: 'lose', target: 1 };
+  await open(page, { body: [...weighIns(0, 5, 50), ...weighIns(7, 5, 50)], ...who });
+  await tab(page, 'progress');
+  await expect(page.locator('#pace')).toContainText(
+    'Not going down yet. Aim for 0.5–1% a week. If next week is the same, walk more. Eating less would take you under the lowest target Gymlog shows.',
+  );
+});
+
 test('Body: with fewer than 4 weigh-ins in a week it is as before', async ({ page }) => {
   await open(page, { body: [...weighIns(0, 3, 79.4), ...weighIns(7, 7, 80)], goal: 'lose' });
   await tab(page, 'progress');
@@ -250,6 +263,11 @@ test('Body: with fewer than 4 weigh-ins in a week it is as before', async ({ pag
   await page.locator('#bw').fill('79.4');
   await page.getByRole('button', { name: 'Save today' }).click();
   await expect(page.locator('#pace')).toContainText('79.4 kg on average');
+  // The same weight as yesterday, typed on a screen drawn yesterday, is still a weigh-in.
+  expect((await readState(page)).body.find(b => b.date === '2026-12-27')).toMatchObject({
+    weight: 79.4,
+    protein: true,
+  });
 });
 
 test('Body: waist against height, once the height is known', async ({ page }) => {

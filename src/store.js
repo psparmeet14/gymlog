@@ -5,6 +5,7 @@ import * as GymlogData from './core/data.js';
 import { fresh } from './core/defaults.js';
 import { iso, dayDiff } from './core/dates.js';
 import { indexSessions } from './core/analysis.js';
+import { contents, stamp } from './core/sync.js';
 import { Snapshots } from './snapshots.js';
 import { today, now } from './clock.js';
 /** @import { State, Dropped } from './core/data.js' */
@@ -30,10 +31,16 @@ export let snaps = null;
 export let snapsOk = null;
 /** Whether the browser has agreed to keep the data (null until known). @type {boolean|null} */
 export let persisted = null;
+/** False when this device had no saved log when the app started. */
+export let hadLog = true;
 let _idx = null,
   holdSaves = false;
+/** What the log looked like when it was last saved, to see what changed since; and the exact text. */
+let known = contents(S),
+  lastRaw = null;
 const listeners = new Set();
-/** Calls fn('snaps') or fn('storage') when those change, and fn('saveFailed') when saving fails. @param {(what: 'snaps'|'storage'|'saveFailed') => void} fn */
+/** @typedef {'snaps'|'storage'|'saveFailed'|'changed'|'replaced'|'recovered'} Change  'changed': something that syncs was saved. 'recovered': the recovery screen was left, with other data. 'replaced': another tab saved, and this one took it over. */
+/** Calls fn with what happened. @param {(what: Change) => void} fn */
 export const onChange = fn => listeners.add(fn);
 const emit = what => {
   for (const fn of listeners) fn(what);
@@ -50,6 +57,12 @@ export function index() {
 }
 export function clearRecovery() {
   recovery = null;
+  emit('recovered');
+}
+/** Starts from other data as it is: nothing in it counts as changed now, and nothing that is gone as deleted. Save it afterwards. @param {State} state */
+export function startFrom(state) {
+  setState(state);
+  known = contents(state);
 }
 
 /* ---------- bookkeeping kept beside the data: last backup, last daily snapshot, last reminder ---------- */
@@ -106,6 +119,7 @@ export function load() {
   } catch (e) {
     return { state: fresh() };
   } // storage blocked: save() will say so
+  lastRaw = raw;
   if (raw === null) return { state: fresh() };
   const fail = (kind, extra) => {
     keepRescue(raw);
@@ -138,19 +152,27 @@ export function load() {
 /** Loads the saved data and starts the snapshot store. Older data is kept as a snapshot before it is saved in the new shape. */
 export function start() {
   const boot = load();
-  setState(boot.state);
+  hadLog = lastRaw !== null;
+  startFrom(boot.state);
   recovery = boot.recovery || null;
   Snapshots.available().then(ok => {
     snapsOk = ok;
     return refreshSnaps();
   });
   checkStorage();
+  window.addEventListener('storage', e => {
+    if (e.key === KEY) catchUp();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') catchUp(); // a tab that was asleep may have missed it
+  });
   if (boot.migratedFrom) {
     holdSaves = true;
     keepSnapshot('event', 'Before update', boot.migratedFrom).finally(() => {
       writeMeta({ snapDay: today() });
       holdSaves = false;
       save();
+      emit('changed');
     });
   }
 }
@@ -158,6 +180,14 @@ export function start() {
 export function save() {
   if (recovery) return; // the recovery screen decides what happens to the saved data
   if (holdSaves) return; // a copy is being taken first; saved right after
+  const done = stamp(known, S, now());
+  if (done.changed) Object.assign(S, done.dated);
+  known = done.contents;
+  write();
+  if (done.changed) emit('changed');
+}
+/** Writes the data to the device. False when that failed. */
+function write() {
   const next = JSON.stringify(S);
   let prev = null;
   try {
@@ -165,13 +195,38 @@ export function save() {
   } catch (e) {
     /* blocked: setItem reports it */
   }
-  if (prev === next) return;
+  if (prev === next) return true;
   dailySnapshot(prev);
   try {
     localStorage.setItem(KEY, next);
   } catch (e) {
     emit('saveFailed');
+    return false;
   }
+  lastRaw = next;
+  return true;
+}
+/** False while the saved data can't be used, or a copy of it is being taken. */
+export const canSync = () => !recovery && !holdSaves;
+/** Saves what sync made of the data. The times in it stay as they are. False when it couldn't be saved. @param {State} state */
+export function saveSynced(state) {
+  startFrom(state);
+  return write();
+}
+/** Takes over what another tab saved since this one last read or saved, so that this tab's older data never passes for a change. */
+export function catchUp() {
+  if (recovery || holdSaves) return;
+  let raw = null;
+  try {
+    raw = localStorage.getItem(KEY);
+  } catch (e) {
+    /* blocked */
+  }
+  if (raw === null || raw === lastRaw) return;
+  const other = load();
+  startFrom(other.state);
+  recovery = other.recovery || null; // as when a tab with a newer version of the app saved it
+  emit('replaced');
 }
 /** Saves after a change to sessions or exercises (clears the cached index). */
 export function commit() {
@@ -220,6 +275,8 @@ export async function snapshotNow(reason) {
   writeMeta({ snapDay: today() });
   return keepSnapshot('event', reason, raw);
 }
+/** Keeps a copy of data that isn't (only) what is saved here, before sync replaces something. False when it couldn't be stored. @param {string} reason @param {State} state */
+export const keepCopy = async (reason, state) => (await keepSnapshot('event', reason, JSON.stringify(state))) !== null;
 export async function refreshSnaps() {
   const list = await Snapshots.list();
   if (list === null) snapsOk = false;

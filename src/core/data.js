@@ -8,10 +8,12 @@
  * @typedef {{ muscle: string, type: ExerciseType, inc?: number, also?: string[] }} Exercise  `inc` replaces the usual weight step. `also`: helper muscles, counted as half a set.
  * @typedef {[number, number, ...any[]]} LoggedSet  [weight, reps]. Barbell: kg per side. Timed: reps holds seconds. Bodyweight: added kg.
  * @typedef {{ ex: string, sets: LoggedSet[], raw?: string, est?: boolean }} Entry  One exercise in a session. `raw`: the text it was imported from.
- * @typedef {{ id: string, date: string, name: string, entries: Entry[], approx?: boolean, easy?: boolean }} Session  `date` is a local 'YYYY-MM-DD'. `easy`: an easier workout, which targets, trends and stall checks ignore.
+ * @typedef {{ id: string, date: string, name: string, entries: Entry[], approx?: boolean, easy?: boolean, updatedAt?: number, versions?: Session[] }} Session  `date` is a local 'YYYY-MM-DD'. `easy`: an easier workout, which targets, trends and stall checks ignore.
  * @typedef {{ ex: string, sets: number, min: number, max: number }} PlanItem  One exercise of a workout: sets and the rep range.
  * @typedef {{ name: string, items: PlanItem[] }} Workout
- * @typedef {{ date: string, weight: number|null, waist: number|null, protein: boolean }} BodyEntry
+ * @typedef {{ date: string, weight: number|null, waist: number|null, protein: boolean, updatedAt?: number, versions?: BodyEntry[] }} BodyEntry
+ *   On sessions and body entries, `updatedAt` is when it was last changed, in ms (0: not known; store.js fills it in when saving). `versions`: what other devices
+ *   made of the same record when sync couldn't tell which is newer. Nothing is counted from them, and they go when the person picks one.
  * @typedef {'all'|'first'} AddWeight  When the weight goes up: every set, or the first set, reached the top of the range.
  * @typedef {'lose'|'maintain'|'gain'} Goal
  * @typedef {'male'|'female'} Sex
@@ -22,11 +24,14 @@
  * @typedef {{ ex: string, min: number, max: number, note: string, sets: DraftSet[], full?: DraftSet[] }} DraftItem  `full`: the normal sets, while the workout is an easier one.
  * @typedef {{ from: number, secs: number }} Rest  A rest between sets: when it began, in ms, and how long it is.
  * @typedef {{ made: string, date: string, name: string, items: DraftItem[], editId?: string, dateSet?: boolean, easy?: boolean, started?: number, rest?: Rest }} Draft  The workout in progress. `started`: when the first set was ticked, in ms.
- * @typedef {{ v: number, settings: Settings, exercises: Record<string, Exercise>, plan: Workout[], sessions: Session[], body: BodyEntry[], draft: Draft|null }} State
+ * @typedef {{ v: number, settings: Settings, exercises: Record<string, Exercise>, plan: Workout[], sessions: Session[], body: BodyEntry[], draft: Draft|null, deleted: Deleted, edited: Record<Part, number>, versions: PartVersions }} State
+ * @typedef {{ sessions: Record<string, number>, body: Record<string, number> }} Deleted  Delete markers for sync: a session's id or a body entry's date, and when, in ms.
+ * @typedef {'plan'|'exercises'|'settings'|'versions'} Part  What syncs besides records. `edited` says when each was last changed, in ms (0: not known).
+ * @typedef {{ plan?: Workout[], exercises?: Record<string, Exercise>, settings?: Partial<Settings> }} PartVersions  Another device's plan, exercises and settings, where they differ, until the person picks.
  * @typedef {Record<string, number>} Dropped  Records left out, counted by kind ('sessions', 'sets', …).
  */
 
-const VERSION = 5; // version of the saved data this code writes
+const VERSION = 6; // version of the saved data this code writes
 const MUSCLES = [
   'Chest',
   'Back',
@@ -91,6 +96,19 @@ const MIGRATIONS = {
       settings: { ...s.settings, goal: null, sex: null, age: null, height: null, daily: 'sit' },
     }),
   }),
+  // Version 6 added what sync needs: edit times (0: not known), delete markers and other devices' versions.
+  5: s => {
+    const undated = list => (Array.isArray(list) ? list.map(r => (isObj(r) ? { ...r, updatedAt: 0 } : r)) : list);
+    return {
+      ...s,
+      v: 6,
+      ...('sessions' in s && { sessions: undated(s.sessions) }),
+      ...('body' in s && { body: undated(s.body) }),
+      deleted: { sessions: {}, body: {} },
+      edited: { plan: 0, exercises: 0, settings: 0, versions: 0 },
+      versions: {},
+    };
+  },
 };
 
 const isObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -142,6 +160,18 @@ const onlyTrue = (o, k) => {
   if (k in o && o[k] !== true) delete o[k];
   return o;
 };
+/** A time in ms, or 0 when it isn't known. */
+const cleanTime = x => okNum(x) ?? 0;
+/** Other devices' versions of a record, cleaned like the record itself. None: no list. */
+function withVersions(rec, clean) {
+  if (!('versions' in rec)) return rec;
+  const versions = (Array.isArray(rec.versions) ? rec.versions : []).map(clean).filter(Boolean);
+  for (const x of versions) delete x.versions;
+  if (versions.length) return { ...rec, versions };
+  const { versions: none, ...rest } = rec;
+  void none;
+  return rest;
+}
 /* ---------- record checks: each returns the cleaned record, or null if it can't be used ---------- */
 
 function cleanSet(x) {
@@ -164,6 +194,10 @@ function cleanEntry(e, drop) {
   return { ...e, ex: okStr(e.ex), sets };
 }
 function cleanSession(s, drop) {
+  const c = cleanOneSession(s, drop);
+  return c && withVersions(c, x => cleanOneSession(isObj(x) ? { ...x, id: c.id } : x, () => {}));
+}
+function cleanOneSession(s, drop) {
   if (!isObj(s) || !isDate(s.date) || (s.entries !== undefined && !Array.isArray(s.entries))) {
     drop('sessions');
     return null;
@@ -173,7 +207,16 @@ function cleanSession(s, drop) {
     const c = cleanEntry(e, drop);
     if (c) entries.push(c);
   }
-  return onlyTrue({ ...s, id: okStr(s.id), name: typeof s.name === 'string' ? s.name : '', entries }, 'easy');
+  return onlyTrue(
+    {
+      ...s,
+      id: okStr(s.id),
+      name: typeof s.name === 'string' ? s.name : '',
+      entries,
+      updatedAt: cleanTime(s.updatedAt),
+    },
+    'easy',
+  );
 }
 /** Cleans a list of sessions and gives every one a unique id. */
 function cleanSessions(list, drop, taken = new Set()) {
@@ -189,19 +232,26 @@ function cleanSessions(list, drop, taken = new Set()) {
   }
   return out;
 }
+function cleanBodyEntry(b) {
+  if (!isObj(b) || !isDate(b.date)) return null;
+  return {
+    ...b,
+    weight: okNum(b.weight, 1e-9),
+    waist: okNum(b.waist, 1e-9),
+    protein: b.protein === true,
+    updatedAt: cleanTime(b.updatedAt),
+  };
+}
 function cleanBody(list, drop) {
   const byDate = new Map();
   for (const b of list) {
-    if (!isObj(b) || !isDate(b.date)) {
-      drop('body');
-      continue;
-    }
-    byDate.set(b.date, {
-      ...b,
-      weight: okNum(b.weight, 1e-9),
-      waist: okNum(b.waist, 1e-9),
-      protein: b.protein === true,
-    });
+    const c = cleanBodyEntry(b);
+    if (c)
+      byDate.set(
+        c.date,
+        withVersions(c, x => cleanBodyEntry(isObj(x) ? { ...x, date: c.date } : x)),
+      );
+    else drop('body');
   }
   return [...byDate.values()];
 }
@@ -269,6 +319,26 @@ function cleanSettings(s, defaults) {
     out[k] = n !== null && n <= max ? n : null;
   }
   out.key = Array.isArray(out.key) ? out.key.filter(x => typeof x === 'string' && x.trim()) : [...defaults.key];
+  return out;
+}
+/** Delete markers: a time for each id. */
+const cleanMarkers = m =>
+  Object.fromEntries(
+    Object.entries(isObj(m) ? m : {})
+      .filter(([id, at]) => id !== '__proto__' && okNum(at) !== null)
+      .map(([id, at]) => [id, okNum(at)]),
+  );
+/** Another device's plan, exercises and settings. Only what can be used, and only the settings it names. @returns {PartVersions} */
+function cleanPartVersions(v, defaults) {
+  const out = {},
+    ignore = () => {};
+  if (!isObj(v)) return out;
+  if (Array.isArray(v.plan)) out.plan = cleanPlan(v.plan, ignore);
+  if (isObj(v.exercises)) out.exercises = cleanExercises(v.exercises, ignore);
+  if (isObj(v.settings)) {
+    const all = cleanSettings(v.settings, defaults);
+    out.settings = Object.fromEntries(Object.keys(v.settings).map(k => [k, all[k]]));
+  }
   return out;
 }
 /** The sets of a workout in progress, or undefined if any can't be read. */
@@ -346,6 +416,17 @@ function normalize(obj, defaults) {
     sessions: cleanSessions(rest.sessions, drop),
     body: Array.isArray(rest.body) ? cleanBody(rest.body, drop) : [],
     draft: draft === undefined ? null : draft,
+    deleted: {
+      sessions: cleanMarkers(isObj(rest.deleted) && rest.deleted.sessions),
+      body: cleanMarkers(isObj(rest.deleted) && rest.deleted.body),
+    },
+    edited: {
+      plan: cleanTime(isObj(rest.edited) && rest.edited.plan),
+      exercises: cleanTime(isObj(rest.edited) && rest.edited.exercises),
+      settings: cleanTime(isObj(rest.edited) && rest.edited.settings),
+      versions: cleanTime(isObj(rest.edited) && rest.edited.versions),
+    },
+    versions: cleanPartVersions(rest.versions, defaults.settings),
   };
   return { ok: true, state, dropped };
 }

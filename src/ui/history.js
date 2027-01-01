@@ -1,12 +1,12 @@
 // @ts-check
 /* History: every session, newest first, grouped by month. */
 import { toDate, MON } from '../core/dates.js';
-import { fmtSets } from '../core/strength.js';
 import { doneCount } from '../core/progression.js';
 import { S, save, commit } from '../store.js';
 import { today } from '../clock.js';
 import { esc, fmtDate, plural, ui, view, render } from './common.js';
-import { idx, exInfo } from './log.js';
+import { idx } from './log.js';
+import { entriesHtml, sessionVersions } from './versions.js';
 import { toast } from './toast.js';
 import { ask } from './ask.js';
 
@@ -25,16 +25,11 @@ export function renderHistory() {
     }
     const nsets = s.entries.reduce((a, e) => a + e.sets.length, 0),
       open = ui.open === s.id;
-    h += `<button class="sess" data-act="open" data-id="${esc(s.id)}"><div class="between"><span class="d">${s.approx ? '≈ ' : ''}${d.getDate()} ${MON[d.getMonth()]} · ${esc(s.name)}</span><span class="small muted">${s.easy ? 'easier · ' : ''}${nsets} sets</span></div></button>`;
+    h += `<button class="sess" data-act="open" data-id="${esc(s.id)}"><div class="between"><span class="d">${s.approx ? '≈ ' : ''}${d.getDate()} ${MON[d.getMonth()]} · ${esc(s.name)}</span><span class="small muted">${s.versions ? '<b class="low">two versions</b> ' : ''}${s.easy ? 'easier · ' : ''}${nsets} sets</span></div></button>`;
     if (open) {
-      h +=
-        s.entries
-          .map(
-            e =>
-              `<div class="entry"><b>${esc(e.ex)}</b> <span>${esc(fmtSets(exInfo(e.ex), e.sets))}</span>${e.raw ? `<div class="raw">as logged: ${esc(e.raw)}</div>` : ''}</div>`,
-          )
-          .join('') || '<div class="entry muted">No exercises recorded.</div>';
-      h += `<div class="between"><button class="link" data-act="edit" data-id="${esc(s.id)}">Edit</button><button class="link danger" data-act="del" data-id="${esc(s.id)}">Delete</button></div>`;
+      h += s.versions
+        ? sessionVersions(s)
+        : `${entriesHtml(s)}<div class="between"><button class="link" data-act="edit" data-id="${esc(s.id)}">Edit</button><button class="link danger" data-act="del" data-id="${esc(s.id)}">Delete</button></div>`;
     }
   }
   if (month) h += '</section>';

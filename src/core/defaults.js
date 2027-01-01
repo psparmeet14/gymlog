@@ -114,5 +114,8 @@ export function fresh() {
     sessions: [],
     body: [],
     draft: null,
+    deleted: { sessions: {}, body: {} },
+    edited: { plan: 0, exercises: 0, settings: 0, versions: 0 },
+    versions: {},
   };
 }

@@ -13,7 +13,13 @@ import { normalize } from '../../src/core/data.js';
 import { indexSessions } from '../../src/core/analysis.js';
 import { nextPlan } from '../../src/core/progression.js';
 
-const sess = (id, date, name, ...exs) => ({ id, date, name, entries: exs.map(ex => ({ ex, sets: [[40, 8]] })) });
+const sess = (id, date, name, ...exs) => ({
+  id,
+  date,
+  name,
+  entries: exs.map(ex => ({ ex, sets: [[40, 8]] })),
+  updatedAt: 0,
+});
 /** The default plan with four sessions, one of them with an exercise that has no definition, and a workout in progress. */
 function state() {
   const st = fresh();
@@ -142,4 +148,21 @@ test('workoutNameProblem: a new workout (-1) needs a name nobody else has', () =
   assert.equal(workoutNameProblem(plan, -1, 'Arms'), null);
   assert.equal(workoutNameProblem(plan, -1, ' '), 'Enter a name.');
   assert.equal(workoutNameProblem(plan, -1, 'legs'), 'You already have a workout called Legs.');
+});
+
+test('renaming reaches what other devices made of the same records', () => {
+  const st = state();
+  st.sessions[0].versions = [sess('a', '2026-12-01', 'Upper body 1', 'Barbell bench press')];
+  st.versions = {
+    plan: [{ name: 'Upper body 1', items: [{ ex: 'Barbell bench press', sets: 3, min: 4, max: 6 }] }],
+    exercises: { 'Barbell bench press': { muscle: 'Chest', type: 'kg' } },
+    settings: { key: ['Deadlift', 'Barbell bench press'] },
+  };
+  const ex = renameExercise(st, 'Barbell bench press', 'Bench');
+  assert.equal(count(ex, 'Barbell bench press'), 0);
+  assert.deepEqual(ex.versions.settings.key, ['Deadlift', 'Bench']);
+  assert.deepEqual(renameExercise(ex, 'Bench', 'Barbell bench press'), st);
+  const w = renameWorkout(st, 0, 'Push');
+  assert.deepEqual([w.sessions[0].versions[0].name, w.versions.plan[0].name], ['Push', 'Push']);
+  assert.equal(count(w, 'Upper body 1'), 0);
 });

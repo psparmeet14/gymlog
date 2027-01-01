@@ -23,6 +23,7 @@ import {
 } from './log.js';
 import { adviceHtml } from './advice.js';
 import { lineChart, weeksChart } from './charts.js';
+import { bodyVersions } from './versions.js';
 /** @import { BodyEntry } from '../core/data.js' */
 
 function rangeFrom() {
@@ -73,7 +74,7 @@ function paceHtml() {
         ? 'no change from'
         : `${w.change < 0 ? 'down' : 'up'} ${kg} kg (${Math.abs(shown(w.pct)).toFixed(1)}%) from`;
   return `<p><b>${shown(w.kg).toFixed(1)} kg</b> on average over the last 7 days, ${change} the 7 days before.</p>
-    <p class="small ink2">${esc(paceAdvice(S.settings.goal, w, S.settings))}</p>
+    <p class="small ink2">${esc(paceAdvice(S.settings.goal, w, { ...S.settings, sessions: S.settings.target }))}</p>
     <details class="why"><summary>How is this worked out?</summary><p>This compares your ${w.n} weigh-ins in the last 7 days with your ${w.nBefore} in the 7 days before. It needs at least ${WEIGH_INS} in each. Day-to-day jumps are water and food, not fat, so averages tell you more than one reading.</p></details>`;
 }
 export function renderProgress() {
@@ -116,6 +117,7 @@ export function renderProgress() {
     <details class="why"><summary>How is this counted?</summary><p>A hard set is any set within 10% of your heaviest weight that day, so warm-ups don't count. Muscles that help in an exercise get half a set. The bar is the last 7 days and the line marks your plan at ${esc(S.settings.target)} sessions a week. The average covers the last 4 full weeks.</p></details></section>
 
   <section class="card" id="body"><h3>Body</h3>
+    ${bodyVersions()}
     <div class="stats"><div><b>${b.weight != null ? esc(b.weight) : '–'}</b><span>kg ${dl(b.dW)}</span></div><div><b>${b.waist != null ? esc(b.waist) : '–'}</b><span>cm waist ${dl(b.dWaist)}</span></div><div><b>${b.protein}/7</b><span>protein days</span></div></div>
     ${
       b.weights.length > 1
@@ -145,11 +147,25 @@ export const actions = {
   },
   savebody() {
     const t = today(),
-      f = id => {
-        const v = parseFloat($(id).value.replace(',', '.'));
-        return isFinite(v) && v > 0 ? num(v) : null;
-      };
-    const e = { date: t, weight: f('#bw'), waist: f('#bwaist'), protein: $('#bprot').checked };
+      saved = S.body.find(x => x.date === t);
+    // A box nobody touched keeps what is saved for today: another device may have filled it in since the screen was
+    // drawn. With nothing saved for today the boxes count as they are, also when they were drawn yesterday.
+    const f = (id, was) => {
+      const el = $(id),
+        v = parseFloat(el.value.replace(',', '.'));
+      if (saved && el.value === el.defaultValue) return was;
+      return isFinite(v) && v > 0 ? num(v) : null;
+    };
+    const hit = $('#bprot');
+    /** @type {BodyEntry} */
+    const e = {
+      date: t,
+      weight: f('#bw', saved?.weight),
+      waist: f('#bwaist', saved?.waist),
+      protein: saved && hit.checked === hit.defaultChecked ? saved.protein : hit.checked,
+      updatedAt: 0, // save() puts the time on it
+      ...(saved?.versions && { versions: saved.versions }),
+    };
     S.body = S.body.filter(x => x.date !== t).concat(e);
     save();
     render();

@@ -140,6 +140,8 @@ button {
 select,
 input[type='date'],
 input[type='number'],
+input[type='email'],
+input[type='password'],
 input[type='text'] {
   width: 100%;
   height: 44px;
@@ -765,6 +767,7 @@ dialog h3 {
 }
 /* Below 16 px an iPhone zooms in on what is tapped. */
 #training select,
+.account input,
 #ask input {
   font-size: 16px;
 }
@@ -878,6 +881,57 @@ a.btn {
 }
 
 /* Backup, earlier versions, recovery */
+.account label.f,
+.account .row,
+.account > p {
+  margin-top: 12px;
+}
+#syncbox .btn {
+  margin-top: 10px;
+}
+#syncbox .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+}
+.version {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--hair);
+}
+.version .btn {
+  flex: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+.hint-box .version:first-of-type {
+  margin-top: 8px;
+}
+#parts td {
+  overflow-wrap: anywhere;
+}
+#parts tbody th {
+  padding-bottom: 0;
+  border-top: 1px solid var(--hair);
+}
+#parts tbody td {
+  border-top: 0;
+}
+.status[hidden] {
+  display: none;
+}
+#syncbox .status .link {
+  flex: none;
+}
+.account .row > * {
+  padding: 0 8px;
+}
+.learn ul + p {
+  margin-top: 8px;
+}
 .status {
   display: flex;
   justify-content: space-between;

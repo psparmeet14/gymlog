@@ -4,6 +4,7 @@ import {
   seed,
   tab,
   readState,
+  content,
   startWith,
   daysAgo,
   acceptDialogs,
@@ -125,7 +126,7 @@ test('applying a template keeps a copy first and leaves every session in place',
 
   const after = await readState(page);
   expect(after.plan.map(p => p.name)).toEqual(['Full body A', 'Full body B', 'Full body C']);
-  expect({ ...after, plan: null, draft: null }).toEqual({ ...before, plan: null, draft: null });
+  expect({ ...content(after), plan: null, draft: null }).toEqual({ ...content(before), plan: null, draft: null });
   const snap = (await listSnapshots(page)).find(s => s.reason === 'Before a new plan');
   expect(JSON.parse((await getSnapshot(page, snap.id)).data)).toEqual(before);
   await tab(page, 'today');

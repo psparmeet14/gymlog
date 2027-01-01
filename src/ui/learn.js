@@ -3,6 +3,7 @@
 import { YOUNG, UNDERWEIGHT, GOAL_LABEL, isSensible, yourNumbers } from '../core/goals.js';
 import { list } from '../core/analysis.js';
 import { S, save, commit, recovery } from '../store.js';
+import { status } from '../sync.js';
 import { $, esc, options, ui, view, render } from './common.js';
 import { bodyStats } from './log.js';
 import { toast } from './toast.js';
@@ -66,7 +67,7 @@ function calculator() {
     <div class="row">${box('sessions', 'Sessions / week', filledIn('sessions'))}${pick('daily', 'Daily life', options(DAILY, s.daily))}</div>
     <div class="row">${pick('goal', 'Goal', options(GOAL_LABEL, s.goal, 'Choose…'))}</div>
     <div id="result" aria-live="polite"></div>
-    <p class="small ink2">Weight comes from your last entry under Progress, and sessions from Plan. Changing them here changes neither. Your other answers are saved on this device and in the backups you export.</p></details>`;
+    <p class="small ink2">Weight comes from your last entry under Progress, and sessions from Plan. Changing them here changes neither. Your other answers are saved on this device${status().on ? ', in your account' : ''} and in the backups you export.</p></details>`;
 }
 /** What the form says now. NaN for text that isn't a number. @returns {Person} */
 function answers() {
@@ -111,7 +112,7 @@ function resultHtml(p, r) {
   return `<p class="small ink2">Each day, ${TO[p.goal]}:</p>
     <div class="stats four"><div><b>${r.calories.toLocaleString('en')}</b><span>calories</span></div><div><b>${r.protein} g</b><span>protein</span></div><div><b>${r.fat} g</b><span>fat</span></div><div><b>${r.carbs} g</b><span>carbs</span></div></div>
     ${r.floored ? `<p class="hint-box">This is the lowest target Gymlog shows for ${LOWEST[p.sex]}.${p.goal === 'lose' ? ` A slower loss is safer.${lossNote(r) || ''}` : ''}</p>` : ''}
-    <p class="small">An estimate. Follow it for two weeks, then let your weekly average decide. Change by 100–200 calories if you are off pace.</p>
+    <p class="small">An estimate. Follow it for two weeks, then let your weekly average decide. ${r.noLess ? "If you are off pace, eat 100–200 calories more or walk more, but don't eat less." : 'Change by 100–200 calories if you are off pace.'}</p>
     ${r.protein === S.settings.protein ? `<p class="small ink2" style="margin-top:8px">${r.protein} g is your protein target.</p>` : `<button class="btn go" data-act="useprotein" data-g="${r.protein}">Use this protein target</button>`}
     ${how(p, r)}`;
 }
