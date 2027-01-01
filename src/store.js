@@ -31,13 +31,15 @@ export let snaps = null;
 export let snapsOk = null;
 /** Whether the browser has agreed to keep the data (null until known). @type {boolean|null} */
 export let persisted = null;
+/** False when this device had no saved log when the app started. */
+export let hadLog = true;
 let _idx = null,
   holdSaves = false;
 /** What the log looked like when it was last saved, to see what changed since; and the exact text. */
 let known = contents(S),
   lastRaw = null;
 const listeners = new Set();
-/** @typedef {'snaps'|'storage'|'saveFailed'|'changed'|'replaced'} Change  'changed': something that syncs was saved. 'replaced': another tab saved, and this one took it over. */
+/** @typedef {'snaps'|'storage'|'saveFailed'|'changed'|'replaced'|'recovered'} Change  'changed': something that syncs was saved. 'recovered': the recovery screen was left, with other data. 'replaced': another tab saved, and this one took it over. */
 /** Calls fn with what happened. @param {(what: Change) => void} fn */
 export const onChange = fn => listeners.add(fn);
 const emit = what => {
@@ -55,7 +57,7 @@ export function index() {
 }
 export function clearRecovery() {
   recovery = null;
-  emit('changed'); // what is there now can be synced again
+  emit('recovered');
 }
 /** Starts from other data as it is: nothing in it counts as changed now, and nothing that is gone as deleted. Save it afterwards. @param {State} state */
 export function startFrom(state) {
@@ -150,6 +152,7 @@ export function load() {
 /** Loads the saved data and starts the snapshot store. Older data is kept as a snapshot before it is saved in the new shape. */
 export function start() {
   const boot = load();
+  hadLog = lastRaw !== null;
   startFrom(boot.state);
   recovery = boot.recovery || null;
   Snapshots.available().then(ok => {
@@ -221,8 +224,8 @@ export function catchUp() {
   }
   if (raw === null || raw === lastRaw) return;
   const other = load();
-  if (other.recovery || other.migratedFrom) return;
   startFrom(other.state);
+  recovery = other.recovery || null; // as when a tab with a newer version of the app saved it
   emit('replaced');
 }
 /** Saves after a change to sessions or exercises (clears the cached index). */

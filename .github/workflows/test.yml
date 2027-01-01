@@ -42,11 +42,35 @@ jobs:
           path: test-results/
           retention-days: 7
 
+  # Two devices and the security rules, against Firebase's emulators. They need Java 21, which the runner has.
+  sync-tests:
+    name: Sync tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - run: npm run test:sync
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: sync-results
+          path: |
+            test-results/
+            firestore-debug.log
+          retention-days: 7
+
   # Publishes the site only from main, and only when every check above passed.
   # Needs Settings → Pages → Source: "GitHub Actions".
   deploy:
     name: Deploy to GitHub Pages
-    needs: [checks, browser-tests]
+    needs: [checks, browser-tests, sync-tests]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -147,16 +147,25 @@ export const actions = {
   },
   savebody() {
     const t = today(),
-      f = id => {
-        const v = parseFloat($(id).value.replace(',', '.'));
-        return isFinite(v) && v > 0 ? num(v) : null;
-      };
-    const { versions } = /** @type {Partial<BodyEntry>} */ (S.body.find(x => x.date === t) || {});
+      {
+        weight = null,
+        waist = null,
+        protein = false,
+        versions,
+      } = /** @type {Partial<BodyEntry>} */ (S.body.find(x => x.date === t) || {});
+    // A box nobody touched keeps what is saved: another device may have filled it in since the screen was drawn.
+    const f = (id, was) => {
+      const el = $(id),
+        v = parseFloat(el.value.replace(',', '.'));
+      if (el.value === el.defaultValue) return was;
+      return isFinite(v) && v > 0 ? num(v) : null;
+    };
+    const hit = $('#bprot');
     const e = {
       date: t,
-      weight: f('#bw'),
-      waist: f('#bwaist'),
-      protein: $('#bprot').checked,
+      weight: f('#bw', weight),
+      waist: f('#bwaist', waist),
+      protein: hit.checked === hit.defaultChecked ? protein : hit.checked,
       updatedAt: 0, // save() puts the time on it
       ...(versions && { versions }),
     };

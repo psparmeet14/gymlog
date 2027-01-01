@@ -1,6 +1,6 @@
 // @ts-check
 /* Draws the screen again after data came from another device or another tab, without getting in the way of what the person is doing. */
-import { S, save, onChange } from '../store.js';
+import { S, save, onChange, keepCopy } from '../store.js';
 import { $, ui, view, render } from './common.js';
 import { makeDraft, nextPlan } from './log.js';
 
@@ -55,7 +55,12 @@ export const ready = () =>
 export function aroundChange() {
   const untouched =
     S.draft && S.plan.length && !typing() && JSON.stringify(S.draft) === JSON.stringify(makeDraft(nextPlan()));
+  const edited = S.draft && S.draft.editId,
+    look = () => JSON.stringify(S.sessions.find(s => s.id === edited)),
+    before = edited && look();
   return () => {
+    // Saving the edit replaces the session, so what the other device made of it is kept first.
+    if (edited && look() !== before) keepCopy('Changed on another device during an edit', S);
     if (untouched) {
       S.draft = null;
       save();

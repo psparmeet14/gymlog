@@ -3,7 +3,7 @@
 import * as GymlogData from '../core/data.js';
 import { fresh } from '../core/defaults.js';
 import * as store from '../store.js';
-import { commit, setState } from '../store.js';
+import { commit, startFrom } from '../store.js';
 import { today } from '../clock.js';
 import { esc, plural, capitalize, download, view, render } from './common.js';
 import { snapsHtml, leaveRecovery } from './backup.js';
@@ -51,7 +51,7 @@ export const actions = {
   async rckeep() {
     const st = store.recovery.repaired;
     if (!(await leaveRecovery())) return;
-    setState(st);
+    startFrom(st);
     commit();
     render();
   },
@@ -68,7 +68,7 @@ export const actions = {
     )
       return;
     if (!(await leaveRecovery())) return;
-    setState(fresh());
+    startFrom(fresh());
     commit();
     render();
   },

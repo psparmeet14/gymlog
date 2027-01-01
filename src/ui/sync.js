@@ -23,6 +23,7 @@ const WHY = {
   password: 'The email or the password is wrong.',
   email: 'Enter your email address, like you@example.com.',
   weak: `Use a password of at least ${SHORTEST} characters.`,
+  closed: "This copy of Gymlog doesn't take new accounts.",
   attempts: 'Too many tries. Wait a few minutes and try again.',
   signin: 'Sign in again to go on.',
   quota: "Today's free limit is used up. It will try again later.",

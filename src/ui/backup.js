@@ -49,13 +49,16 @@ store.onChange(what => {
 export async function replaceAll(state, reason) {
   if (store.recovery) {
     if (!(await leaveRecovery())) return false;
-  } else await snapshotNow(reason);
-  // What was deleted here before stays deleted, also when the account hasn't heard of it yet.
-  const deleted = {
-    sessions: { ...state.deleted.sessions, ...S.deleted.sessions },
-    body: { ...state.deleted.body, ...S.deleted.body },
-  };
-  setState({ ...state, deleted });
+    startFrom(state); // not a change of today: what the account has may be newer
+  } else {
+    await snapshotNow(reason);
+    // What was deleted here before stays deleted, also when the account hasn't heard of it yet.
+    const deleted = {
+      sessions: { ...state.deleted.sessions, ...S.deleted.sessions },
+      body: { ...state.deleted.body, ...S.deleted.body },
+    };
+    setState({ ...state, deleted });
+  }
   ui.open = null;
   ui.detail = null;
   ui.flash = null;

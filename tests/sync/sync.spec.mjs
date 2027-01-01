@@ -1,6 +1,6 @@
 // Two devices on one account, through the screens: the "Done when" list of Phase 7 in docs/ROADMAP.md, and the rows of its table a person meets.
 import { test, expect } from '@playwright/test';
-import { readState, seed, tab, logOneSet, sampleSessions, listSnapshots } from '../helpers.mjs';
+import { readState, seed, tab, logOneSet, sampleSessions, listSnapshots, getSnapshot, daysAgo } from '../helpers.mjs';
 import {
   device,
   newEmail,
@@ -320,7 +320,8 @@ test('Erase all data clears this phone and signs out; the account keeps its copy
   await expect(phone.locator('#ask')).toContainText(`It also signs you out of ${email}, which keeps its copy.`);
   await phone.locator('#ask').getByRole('button', { name: 'Erase' }).click();
   await expect(phone.getByRole('button', { name: 'Turn on automatic backup' })).toBeVisible();
-  expect((await readState(phone)).sessions).toEqual([]);
+  const { sessions, deleted } = await readState(phone);
+  expect([sessions, deleted]).toEqual([[], { sessions: {}, body: {} }]); // gone from here, which isn't the same as deleted
   await syncNow(laptop);
   expect(await log(laptop)).toEqual(before);
   await signIn(phone, email);
@@ -330,13 +331,16 @@ test('Erase all data clears this phone and signs out; the account keeps its copy
 test('signed out, changes stay here; signing in again sends them, deletions too', async ({ browser }) => {
   const { email, phone, laptop } = await pair(browser);
   await tab(phone, 'plan');
+  await expect(phone.locator('#backupline')).toBeHidden();
   await phone.getByRole('button', { name: 'Sign out' }).click();
+  await expect(phone.locator('#backupline')).toBeVisible();
   const sent = [];
   phone.on('request', r => SERVERS.test(r.url()) && sent.push(r.url()));
   await remove(phone, 's-test-1');
   await phone.reload();
   await tab(phone, 'plan');
   await expect(phone.locator('#syncbox')).toContainText(`You are signed out of ${email}`);
+  await expect(phone.locator('#backupline')).toBeVisible(); // files count again
   await phone.waitForTimeout(3500); // past the moment a change would be sent
   expect(sent).toEqual([]);
   await syncNow(laptop);
@@ -351,9 +355,13 @@ test('deleting the account removes everything in it, keeps the log here, and sto
   browser,
 }) => {
   const { email, phone, laptop } = await pair(browser);
+  await tab(phone, 'progress');
+  await phone.locator('#bw').fill('80');
+  await phone.getByRole('button', { name: 'Save today' }).click();
+  await syncNow(phone);
   const uid = await uidOf(phone),
     before = await log(phone);
-  expect(Object.keys(await stored(uid))).toHaveLength(5);
+  expect(Object.keys(await stored(uid))).toHaveLength(6);
   await tab(phone, 'plan');
   await phone.getByRole('button', { name: 'Delete my account and cloud data' }).click();
   const dlg = phone.locator('#dlg');
@@ -368,6 +376,8 @@ test('deleting the account removes everything in it, keeps the log here, and sto
   expect(await stored(uid)).toEqual({});
   expect(await accountExists(email)).toBe(false);
   expect(await log(phone)).toEqual(before);
+  expect(await phone.evaluate(() => localStorage.getItem('gymlog.sync'))).toBe(null);
+  await expect(phone.getByRole('button', { name: 'Turn on automatic backup' })).toBeVisible();
 
   await addSessions(laptop, ['later']);
   await tab(laptop, 'plan');
@@ -469,4 +479,176 @@ test('two tabs of one browser stay together, and an old tab never undoes what an
   const same = await expectSame(phone, second, laptop);
   expect(same.sessions.map(s => s.id)).not.toContain('s-test-1');
   expect(same.sessions).toHaveLength(4);
+});
+
+const body = async page => (await readState(page)).body.map(b => [b.weight, b.waist]);
+const online = page => page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+test("one device's weight and the other's waist for the same day: both stay, also when saving from an older screen", async ({
+  browser,
+}) => {
+  const { phone, laptop } = await pair(browser);
+  await tab(laptop, 'progress');
+  await laptop.locator('#bwaist').fill('90');
+  await laptop.getByRole('button', { name: 'Save today' }).click();
+  await syncNow(laptop);
+  await tab(phone, 'progress');
+  await phone.locator('#bw').fill('80');
+  await phone.getByRole('button', { name: 'Save today' }).click();
+  await online(phone);
+  await expect.poll(() => body(phone)).toEqual([[80, 90]]);
+  await expect(phone.locator('#bwaist')).toHaveValue('90'); // drawn again
+  await expect
+    .poll(async () => (await stored(await uidOf(phone)))[`body/${daysAgo(0)}`].json.stringValue)
+    .toContain('"weight":80');
+
+  // The laptop gets the weight while a waist is being typed, and saves before the screen is drawn again.
+  await tab(laptop, 'progress');
+  await laptop.locator('#bwaist').fill('91');
+  await online(laptop);
+  await expect.poll(() => body(laptop)).toEqual([[80, 90]]);
+  await laptop.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[data-act="savebody"]')).click());
+  expect(await body(laptop)).toEqual([[80, 91]]);
+});
+
+test("restoring an old file on the recovery screen doesn't beat newer edits in the account", async ({ browser }) => {
+  const { phone, laptop } = await pair(browser);
+  const old = JSON.parse(await phone.evaluate(() => localStorage.getItem('gymlog.v1')));
+  for (const r of old.sessions) r.updatedAt -= 24 * 3600e3; // yesterday's file
+  await editReps(laptop, 's-test-1', 12);
+  await syncAll(laptop, phone);
+  expect(await reps(phone, 's-test-1')).toBe(12);
+  await phone.evaluate(() => localStorage.setItem('gymlog.v1', '{"v":6,"sessions":['));
+  await phone.reload();
+  const file = { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(old)) };
+  await phone.setInputFiles('#file', file);
+  await expect(phone.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await syncAll(phone, laptop);
+  expect(await reps(phone, 's-test-1')).toBe(12);
+  const same = await expectSame(phone, laptop);
+  expect(JSON.stringify(same)).not.toContain('"versions":['); // and isn't taken for a change either
+});
+
+test('a plan in the account survives a phone that lost its log, also before the first session', async ({ browser }) => {
+  const { phone, laptop } = await pair(browser, []);
+  await tab(phone, 'plan');
+  for (const n of [3, 2]) await phone.locator(`[data-p="${n}"] [data-act="rmworkout"]`).click();
+  await syncAll(phone, laptop);
+  await phone.evaluate(() => localStorage.removeItem('gymlog.v1'));
+  await phone.reload();
+  await tab(phone, 'plan');
+  await expect(phone.locator('[data-p]')).toHaveCount(2);
+  await syncAll(phone, laptop);
+  expect((await expectSame(phone, laptop)).plan).toHaveLength(2);
+});
+
+test('a session changed on another device while it is being edited here: that version is kept as a copy', async ({
+  browser,
+}) => {
+  const { phone, laptop } = await pair(browser);
+  await open(phone, 's-test-1');
+  await phone.getByRole('button', { name: 'Edit', exact: true }).click();
+  await editReps(laptop, 's-test-1', 12);
+  await syncNow(laptop);
+  await online(phone);
+  await expect.poll(() => reps(phone, 's-test-1')).toBe(12);
+  await expect(phone.getByRole('heading', { name: 'Edit session' })).toBeVisible();
+  await phone.locator('[data-inp="r"]').first().fill('15');
+  await phone.getByRole('button', { name: /^(Save|Finish)/ }).click();
+  await syncNow(phone);
+  expect(await reps(phone, 's-test-1')).toBe(15);
+  const copies = await listSnapshots(phone),
+    kept = copies.find(c => c.reason === 'Changed on another device during an edit');
+  expect(
+    JSON.parse((await getSnapshot(phone, kept.id)).data).sessions.find(s => s.id === 's-test-1').entries[0].sets[0][1],
+  ).toBe(12);
+});
+
+test("picking the other plan makes today's workout again", async ({ browser }) => {
+  const { phone, laptop } = await pair(browser, []);
+  const sets = async (p, n) => {
+    await tab(p, 'plan');
+    const field = p.locator('[data-chg="plan"][data-f="sets"]').first();
+    await field.fill(String(n));
+    await field.blur();
+  };
+  await sets(phone, 5);
+  await sets(laptop, 2);
+  await syncAll(phone, laptop);
+  await tab(laptop, 'today');
+  await expect(laptop.locator('.ex').first().locator('.set')).toHaveCount(5);
+  await tab(laptop, 'plan');
+  await expect(laptop.locator('#parts')).toContainText('5 × ');
+  await expect(laptop.locator('#parts')).toContainText('2 × ');
+  await laptop.getByRole('button', { name: 'Use the other' }).click();
+  await tab(laptop, 'today');
+  await expect(laptop.locator('.ex').first().locator('.set')).toHaveCount(2);
+});
+
+test('another account that has a log of its own: both end up in it', async ({ browser }) => {
+  const { phone } = await pair(browser),
+    friend = await device(browser),
+    theirs = newEmail();
+  await addSessions(friend, ['friend-1']);
+  await signIn(friend, theirs, { isNew: true });
+  await phone.getByRole('button', { name: 'Sign out' }).click();
+  await phone.getByRole('button', { name: 'Sign in' }).click();
+  await fillAccount(phone, theirs);
+  await phone.locator('#ask').getByRole('button', { name: 'Add it' }).click();
+  await expect(line(phone)).toHaveText('Synced just now');
+  await syncNow(friend);
+  expect((await expectSame(phone, friend)).sessions).toHaveLength(5);
+});
+
+test('erasing while a sync is under way: what it brings is not put back', async ({ browser }) => {
+  const { phone, laptop } = await pair(browser);
+  await addSessions(laptop, ['new']);
+  await syncNow(laptop);
+  let release, arrived;
+  const asked = new Promise(r => (arrived = r)),
+    go = new Promise(r => (release = r));
+  await phone.route('**/users/*:runQuery', async route => {
+    arrived();
+    await go;
+    await route.continue();
+  });
+  await tab(phone, 'plan');
+  await phone.getByRole('button', { name: 'Sync now' }).click();
+  await asked;
+  await phone.getByRole('button', { name: 'Erase all data' }).click();
+  await phone.locator('#ask').getByRole('button', { name: 'Erase' }).click();
+  await expect(phone.getByRole('button', { name: 'Turn on automatic backup' })).toBeVisible();
+  release();
+  await phone.waitForTimeout(1000);
+  expect((await readState(phone)).sessions).toEqual([]);
+  expect(await phone.evaluate(() => localStorage.getItem('gymlog.sync'))).toBe(null);
+});
+
+test('what came from another device keeps its edit time when something else is saved', async ({ browser }) => {
+  const { phone, laptop } = await pair(browser);
+  await editReps(phone, 's-test-1', 11);
+  await syncNow(phone);
+  await syncNow(laptop);
+  await logOneSet(laptop); // saves
+  const times = async p =>
+    Object.fromEntries((await readState(p)).sessions.filter(x => /^s-test/.test(x.id)).map(x => [x.id, x.updatedAt]));
+  expect(await times(laptop)).toEqual(await times(phone));
+});
+
+test('a session deleted here stays deleted when a backup without it is restored before the account knows', async ({
+  browser,
+}) => {
+  const { phone, laptop } = await pair(browser);
+  const backup = await phone.evaluate(() => localStorage.getItem('gymlog.v1'));
+  await addSessions(phone, ['later']);
+  await syncAll(phone, laptop);
+  await phone.context().setOffline(true);
+  await remove(phone, 'later');
+  await tab(phone, 'plan');
+  await phone.setInputFiles('#file', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
+  await phone.locator('#ask').getByRole('button', { name: 'Replace' }).click();
+  await expect(phone.locator('#toast')).toContainText('Restored 4 sessions.');
+  await phone.context().setOffline(false);
+  await syncAll(phone, laptop);
+  expect((await expectSame(phone, laptop)).sessions.map(x => x.id)).not.toContain('later');
 });

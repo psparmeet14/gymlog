@@ -40,6 +40,8 @@ const CODES = {
   TOKEN_EXPIRED: 'signin',
   INVALID_REFRESH_TOKEN: 'signin',
   INVALID_ID_TOKEN: 'signin',
+  OPERATION_NOT_ALLOWED: 'closed', // no email sign-in in this project
+  ADMIN_ONLY_OPERATION: 'closed', // no new accounts
   USER_DISABLED: 'signin',
   USER_NOT_FOUND: 'signin',
 };

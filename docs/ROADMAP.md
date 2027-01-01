@@ -367,22 +367,34 @@ When every "Done when" line passes, show me phone-width screenshots in light and
 
 **You do first, in the Firebase console**
 
-1. Create a project.
-2. Turn on Email/Password and Google sign-in.
-3. Create a Firestore database in production mode.
-4. Add the app's web address under authorised domains. Settle the permanent address first (see Launch).
-5. Copy the web configuration and give it to the session. It identifies the project and is not a secret; the security rules do the protecting.
+Follow [`docs/FIREBASE.md`](FIREBASE.md): create a project, turn on Email/Password sign-in, create a Firestore database in production mode, publish the security rules, and give the session `apiKey` and `projectId`. They identify the project and aren't secret; the security rules do the protecting.
 
 **Build**
 
-1. **Data shape, version 2.** Every session and body entry gets `updatedAt`. Deletions leave a marker so they reach other devices. Migration from version 1, with a snapshot.
+1. **Data shape, version 6.** Every session and body entry gets `updatedAt`. Deletions leave a marker so they reach other devices. Migration from version 5, with a snapshot.
 2. **A `SyncBackend` interface** with `signIn`, `signOut`, `push(changes)`, `pull(since)` and `deleteAccount`. Firebase is one implementation in one file, loaded only when sync is turned on.
 3. **Layout in the database.** `users/{uid}/sessions/{id}`, `users/{uid}/body/{date}`, and `users/{uid}/profile/plan` for plan, exercises and settings. One document per session keeps each far below Firestore's 1 MiB document limit.
 4. **Security rules.** A signed-in person can read and write only their own documents. The rules file lives in the repository.
-5. **Sync.** Local data stays the source for the screen. Changes are pushed when online. Remote changes are pulled and merged record by record, newest wins. The first sign-in on a device that already has data merges by id and never replaces, after taking a snapshot.
-6. **Sign-in that completes inside an installed iPhone app,** where pop-ups and links that open Safari don't carry the session back. Email and password are always available. Google sign-in is offered where pop-ups work.
+5. **Sync.** Local data stays the source for the screen. Changes are pushed when online. Remote changes are pulled and merged record by record, by the table below.
+6. **Sign-in that completes inside an installed iPhone app:** email and password. Google sign-in is left for later. It opens another page, which doesn't carry the session back into an installed app, and Firebase removes the password of an unconfirmed email address when the same address signs in with Google.
 7. **Backup card.** "Synced 2 min ago", "Offline, will sync later", or the error in plain words. Also "Delete my account and cloud data".
-8. **Privacy page** updated to say what is stored on the server.
+8. **Privacy page** that says what is stored on the server and who can see it. Phase 8 completes it.
+
+| This phone | Your account | Result |
+|---|---|---|
+| Changed | Unchanged | Uploaded |
+| Unchanged | Changed | Downloaded |
+| Changed | Changed differently | The newer edit wins; the older one is kept under Earlier versions |
+| Changed | Changed, and it can't be told which is newer | Both are kept, marked "two versions" until the person picks one. Only one counts in stats |
+| Deleted | Unchanged | Deleted on every device |
+| Deleted | Edited on another device | The edit stays, and the app says so |
+| Missing, but never deleted | There | Downloaded. Missing never means deleted |
+| First sign-in, data on both sides | Has data | A copy is kept first, then sessions from both are combined |
+| First sign-in, different plans | Has a plan | The account's plan is used, with a button to use this phone's instead |
+| "Erase all data" | Has data | Clears this phone and signs out; the account keeps its copy |
+| Backup restored | Has newer sessions | Those are deleted everywhere. The question says how many first, and a copy is kept |
+
+It can't be told which is newer when an edit time is missing, the two are less than 5 minutes apart, or a device's clock is clearly wrong. Plan, exercises and settings merge separately. A workout in progress stays on its own phone.
 
 **Done when**
 

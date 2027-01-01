@@ -130,7 +130,7 @@ async function round() {
     keep: (copy, joining) => store.keepCopy(joining ? 'Before the first sync' : 'Changes replaced by newer ones', copy),
     apply(state, memo, news) {
       check();
-      const redraw = news && Object.values(news).some(Boolean) ? hooks.merging() : () => {};
+      const redraw = news && JSON.stringify(state) !== JSON.stringify(S) ? hooks.merging() : () => {};
       if (!store.saveSynced(state)) throw new SyncError('full');
       redraw();
       write(memo);
@@ -172,8 +172,12 @@ async function load() {
 export function startSync(what) {
   hooks = what;
   if (!isOffered()) return;
+  // The log this device had is gone. What is here now isn't a change to it, so it is joined with the account's as if for the first time.
+  const startOver = () => read().uid && note({ base: emptyBase(), since: null });
+  if (!store.hadLog) startOver();
   store.onChange(change => {
-    if (change === 'changed') soon(SOON);
+    if (change === 'recovered') startOver();
+    if (change === 'changed' || change === 'recovered') soon(SOON);
   });
   window.addEventListener('online', syncNow);
   window.addEventListener('storage', e => {

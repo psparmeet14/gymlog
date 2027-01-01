@@ -74,3 +74,25 @@ test('the privacy page reads on its own and leads back to the app', async ({ pag
   await page.getByRole('link', { name: 'Back to Gymlog' }).click();
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
 });
+
+test('two tabs: each follows what the other saves, and an old tab stops when a newer app saved the log', async ({
+  page,
+  context,
+}) => {
+  await seed(page, sampleSessions(3));
+  const second = await context.newPage();
+  await second.goto('/');
+  await logOneSet(page);
+  await tab(second, 'history');
+  await expect(second.locator('.sess')).toHaveCount(4);
+  await logOneSet(second); // used to put back the log as this tab knew it
+  await expect.poll(async () => (await readState(page)).sessions.length).toBe(5);
+
+  const newer = await page.evaluate(() => {
+    const raw = JSON.stringify({ ...JSON.parse(localStorage.getItem('gymlog.v1')), v: 99 });
+    localStorage.setItem('gymlog.v1', raw);
+    return raw;
+  });
+  await expect(second.getByRole('heading', { name: 'Saved by a newer version of Gymlog' })).toBeVisible();
+  expect(await second.evaluate(() => localStorage.getItem('gymlog.v1'))).toBe(newer);
+});

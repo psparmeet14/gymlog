@@ -2,6 +2,7 @@
 /* Two versions: something was changed on two devices and it can't be told which change is newer. Both are kept until the person picks one here. */
 import { chooseVersion, chooseParts, planDifferences } from '../core/sync.js';
 import { fmtSets } from '../core/strength.js';
+import { doneCount } from '../core/progression.js';
 import { S, setState, commit } from '../store.js';
 import { esc, fmtDate, render } from './common.js';
 import { TYPE_LABEL, exInfo } from './log.js';
@@ -137,10 +138,19 @@ export const actions = {
     const { plan, exercises, settings, versions } = S,
       draft = S.draft;
     setState(chooseParts(S, !!b.dataset.other));
+    if (b.dataset.other && S.draft && !doneCount(S.draft)) S.draft = null; // made again from that plan
     commit();
     render();
     toast(b.dataset.other ? 'Using the other version.' : 'Kept these.', 'Undo', () => {
-      setState({ ...S, plan, exercises, settings, versions, draft: S.draft || draft });
+      const underWay = S.draft && doneCount(S.draft);
+      setState({
+        ...S,
+        plan,
+        settings,
+        versions,
+        exercises: { ...S.exercises, ...exercises },
+        draft: underWay ? S.draft : draft,
+      });
       commit();
       render();
     });

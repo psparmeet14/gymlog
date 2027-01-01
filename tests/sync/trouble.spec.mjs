@@ -94,6 +94,29 @@ test('another device gets in between the download and the upload: nothing is ove
   expect([same.settings.protein, same.settings.bar]).toEqual([160, 15]);
 });
 
+test('the same new session on two devices at once is stored once', async ({ browser }) => {
+  const { page, email } = await signedIn(browser),
+    other = await device(browser);
+  await signIn(other, email);
+  for (const p of [page, other]) await add(p, 'both');
+  await page.route(
+    COMMIT,
+    async route => {
+      await syncNow(other);
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await syncNow(page);
+  const same = await expectSame(page, other);
+  expect(same.sessions.filter(s => s.id === 'both')).toEqual([
+    expect.not.objectContaining({ versions: expect.anything() }),
+  ]);
+  // A change can be stored a moment after its own time, so the next download starts a little before the last one ended.
+  const since = await page.evaluate(() => JSON.parse(localStorage.getItem('gymlog.sync')).since);
+  expect(Date.now() - Date.parse(since)).toBeGreaterThan(115_000);
+});
+
 test('a token that ran out is renewed; one that is refused signs this device out and keeps the log', async ({
   browser,
 }) => {
@@ -166,6 +189,19 @@ test('after a failure it tries again by itself', async ({ browser }) => {
   await expect(line(page)).toContainText('will sync later');
   await page.unroute(QUERY);
   await page.clock.runFor(31_000);
+  await expect(line(page)).toHaveText('Synced just now');
+  expect(Object.keys(await stored(await uidOf(page)))).toContain('sessions/x');
+});
+
+test('back online it syncs at once', async ({ browser }) => {
+  const { page } = await signedIn(browser);
+  await page.clock.install();
+  await page.context().setOffline(true);
+  await add(page, 'x');
+  await page.clock.runFor(4000);
+  await tab(page, 'plan');
+  await expect(line(page)).toContainText('Offline, will sync later.');
+  await page.context().setOffline(false); // and no timer runs out
   await expect(line(page)).toHaveText('Synced just now');
   expect(Object.keys(await stored(await uidOf(page)))).toContain('sessions/x');
 });
