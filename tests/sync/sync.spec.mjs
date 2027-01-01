@@ -355,6 +355,7 @@ test('signed out, changes stay here; signing in again sends them, deletions too'
   await tab(phone, 'plan');
   await expect(phone.locator('#backupline')).toBeHidden();
   await phone.getByRole('button', { name: 'Sign out' }).click();
+  await phone.getByRole('button', { name: 'Keep on this device' }).click();
   await expect(phone.locator('#backupline')).toBeVisible();
   const sent = [];
   phone.on('request', r => SERVERS.test(r.url()) && sent.push(r.url()));
@@ -414,6 +415,7 @@ test('another account on a device that has a log asks first', async ({ browser }
     other = newEmail();
   await tab(phone, 'plan');
   await phone.getByRole('button', { name: 'Sign out' }).click();
+  await phone.getByRole('button', { name: 'Keep on this device' }).click();
   await phone.getByRole('button', { name: 'Sign in' }).click();
   await phone.locator('#dlg').getByRole('button', { name: 'New account' }).click();
   await fillAccount(phone, other);
@@ -614,6 +616,7 @@ test('another account that has a log of its own: both end up in it', async ({ br
   await addSessions(friend, ['friend-1']);
   await signIn(friend, theirs, { isNew: true });
   await phone.getByRole('button', { name: 'Sign out' }).click();
+  await phone.getByRole('button', { name: 'Keep on this device' }).click();
   await phone.getByRole('button', { name: 'Sign in' }).click();
   await fillAccount(phone, theirs);
   await phone.locator('#ask').getByRole('button', { name: 'Add it' }).click();

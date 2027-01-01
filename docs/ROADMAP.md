@@ -392,6 +392,8 @@ Follow [`docs/FIREBASE.md`](FIREBASE.md): create a project, turn on Email/Passwo
 | First sign-in, data on both sides | Has data | A copy is kept first, then sessions from both are combined |
 | First sign-in, different plans | Has a plan | The account's plan is used, with a button to use this phone's instead |
 | "Erase all data" | Has data | Clears this phone and signs out; the account keeps its copy |
+| Signed out, "Keep on this device" | Has data | Both stay as they are. Changes here wait until the next sign-in |
+| Signed out, "Remove from this device" | Has data | Syncs first, then clears this phone with its earlier versions. Asks again when the account doesn't have everything, or that can't be checked |
 | Backup restored | Has newer sessions | Those are deleted everywhere. The question says how many first, and a copy is kept |
 
 It can't be told which is newer when an edit time is missing, the two are less than 5 minutes apart, or a device's clock is clearly wrong. Plan, exercises and settings merge separately. A workout in progress stays on its own phone.

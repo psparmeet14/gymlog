@@ -87,6 +87,15 @@ export const Snapshots = (() => {
       return null;
     }
   }
+  /** Removes every copy. False when that failed. */
+  async function clear() {
+    try {
+      await tx('readwrite', store => done(store.clear()));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
   async function prune() {
     const all = await list();
     if (!all) return;
@@ -98,5 +107,5 @@ export const Snapshots = (() => {
       });
   }
 
-  return { available, add, list, get };
+  return { available, add, list, get, clear };
 })();

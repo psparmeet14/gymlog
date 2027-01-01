@@ -4,7 +4,7 @@
    `gymlog.sync` (localStorage) remembers the account, what was last agreed on with it, and how the last sync went. It is never part of a backup. */
 import * as store from './store.js';
 import { S } from './store.js';
-import { SyncError, emptyBase, syncRound } from './core/sync.js';
+import { SyncError, emptyBase, changes, syncRound } from './core/sync.js';
 import { FIREBASE } from './firebase-config.js';
 import { now } from './clock.js';
 /** @import { Device, News } from './core/sync.js' */
@@ -30,7 +30,7 @@ const STUCK = ['signin', 'newer', 'refused', 'full'];
 
 /** @type {Hooks} */
 let hooks;
-/** The round that is running, and a way to end it. @type {Promise<void>|null} */
+/** The round that is running, which resolves to why it failed or null, and a way to end it. @type {Promise<string|null>|null} */
 let running = null;
 let halt = () => {};
 /** @type {any} */
@@ -86,7 +86,7 @@ function soon(ms) {
   clearTimeout(timer);
   timer = setTimeout(syncNow, ms);
 }
-/** One tab at a time. `fn` gets false when another one is busy and `wait` isn't set. @param {boolean} wait @param {(free: boolean) => Promise<void>} fn */
+/** One tab at a time. `fn` gets false when another one is busy and `wait` isn't set. @template T @param {boolean} wait @param {(free: boolean) => Promise<T>} fn @returns {Promise<T>} */
 const alone = (wait, fn) =>
   navigator.locks
     ? navigator.locks.request(SYNC_KEY, { ifAvailable: !wait }, lock => fn(wait || lock !== null))
@@ -98,11 +98,28 @@ export async function syncNow() {
   timer = null;
   if (!isOffered() || paused || !store.canSync() || !read().session) return;
   if (running) return soon(SOON);
-  running = alone(false, free => (free ? round() : Promise.resolve(soon(5 * SECOND))));
+  await run();
+}
+/** Resolves to why it didn't work, or null. 'tab': another tab is syncing. */
+async function run() {
+  running = alone(false, async free => {
+    if (free) return round();
+    soon(5 * SECOND);
+    return 'tab';
+  });
   hooks.status();
-  await running;
+  const problem = await running;
   running = null;
   hooks.status();
+  return problem;
+}
+/** Syncs one last time before the log is removed from this device. `problem`: why that didn't work, or null. `left`: what the account doesn't have. */
+export async function syncLast() {
+  while (running) await running; // it may have begun before the last change
+  clearTimeout(timer);
+  const problem = read().session ? await run() : 'signin';
+  store.catchUp();
+  return { problem, left: changes(S, read().base || emptyBase()) };
 }
 async function round() {
   const { uid } = read().session || {},
@@ -141,19 +158,21 @@ async function round() {
     tries = 0;
     note({ syncedAt: now(), problem: null });
     hooks.done(news, first);
+    return null;
   } catch (e) {
-    failed(e);
+    return failed(e);
   }
 }
-/** @param {any} e */
+/** @param {any} e @returns {string} its code */
 function failed(e) {
   const code = e instanceof SyncError ? e.code : 'other';
-  if (code === 'stopped') return;
+  if (code === 'stopped') return code;
   if (code === 'other') console.warn('Gymlog sync:', e);
   note({ problem: code, ...(code === 'signin' && { session: null }) });
   if (code === 'signin') hooks.signedOut();
   else if (code === 'quota') soon(60 * MINUTE);
   else if (!STUCK.includes(code)) soon(Math.min(30 * SECOND * 2 ** tries++, LONGEST));
+  return code;
 }
 /** The account's side, for the session that is saved. */
 const backend = async () =>

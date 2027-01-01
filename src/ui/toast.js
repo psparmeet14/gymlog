@@ -38,6 +38,12 @@ function hide() {
   show(next);
 }
 
+/** Takes every message away, with what its button would have done. */
+export function clearToasts() {
+  under = null;
+  show(null);
+}
+
 export const actions = {
   toastact() {
     const act = shown && shown.action;
