@@ -11,6 +11,7 @@ Automatic backup keeps a copy of each person's log in a Firebase project. You do
    - Leave the database ID as `(default)`. The app looks for that name.
    - Pick the location closest to you. **It can't be changed later.**
    - Production mode, which refuses everyone until the next step.
+   - Skip scheduled backups. They need a paid plan.
 
 ## 2. Publish the security rules
 
@@ -33,8 +34,8 @@ Both are meant to be public. They say which project to talk to, and the rules do
 
 ## Good to do
 
-- **Only for yourself?** Once you have your account, switch off new ones: Authentication → Settings → User actions, clear "Enable create (sign-up)". Otherwise anyone who finds the app can make an account and use up your free limits.
-- **Limit the key to your site:** Google Cloud console → APIs & Services → Credentials → the browser key → Application restrictions → Websites → add the app's address. Keep the list of allowed APIs as it is.
+- **Only for yourself?** Once you have your account, switch off new ones: Authentication → Settings → User actions, clear "Enable create (sign-up)". Otherwise anyone who finds the app can make an account and use up your free limits. Leave "Enable delete" on, or "Delete my account" stops working.
+- **Limit the key to your site:** Google Cloud console → APIs & Services → Credentials → the browser key → Application restrictions → Websites → add `https://psparmeet14.github.io/*`. Leave out `/gymlog`: browsers send only the first part of the address, so a longer one blocks everybody. Keep the list of allowed APIs as it is.
 
 ## Limits of the free plan
 
@@ -46,7 +47,7 @@ Per day: 50,000 documents read, 20,000 written and 20,000 deleted, and 150 email
 |---|---|
 | Your account didn't accept the changes | The rules in step 2 aren't published |
 | This copy of Gymlog doesn't take new accounts | Email/Password is off (step 1), or new accounts are |
-| Something went wrong | The database is missing or isn't called `(default)`, or the key or project ID has a typo |
+| Something went wrong | The database is missing or isn't called `(default)`, the key or project ID has a typo, or the key is limited to another address |
 
 ## Tests
 
